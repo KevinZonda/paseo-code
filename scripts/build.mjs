@@ -11,7 +11,12 @@ await build({
   target: "node22",
   format: "esm",
   outfile,
-  banner: { js: "#!/usr/bin/env node" },
+  banner: {
+    js: `#!/usr/bin/env node
+// Paseo TUI — SPDX-License-Identifier: GPL-3.0-only
+// Source: https://github.com/KevinZonda/paseo-tui
+// See LICENSE, LICENSE.kimi and LICENSE.pi-tui for license terms and notices.`,
+  },
   external: [
     ...Object.keys(dependencies),
     ...Object.keys(optionalDependencies),
@@ -22,5 +27,6 @@ chmodSync(outfile, 0o755);
 cpSync("vendor/kimi/packages/pi-tui/native", "dist/native", {
   recursive: true,
 });
+cpSync("LICENSE", "dist/LICENSE");
 cpSync("vendor/kimi/LICENSE", "dist/LICENSE.kimi");
 cpSync("vendor/kimi/packages/pi-tui/LICENSE", "dist/LICENSE.pi-tui");

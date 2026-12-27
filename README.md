@@ -78,4 +78,8 @@ Windows 已构建的工作区可直接在 PowerShell 运行。
 
 直接运行 `npm run sync:kimi` 核对本地文件与锁定清单。升级时在 `scripts/sync-kimi.mjs` 更新提交和对应 GitHub 源码归档的 SHA-256，重新执行同步，检查差异并运行完整测试。脚本遇到本地修改会停止。适配逻辑放在 vendor 之外。重新构建会将原生辅助文件和许可证复制到 dist。
 
-保留 [Moonshot AI 的 MIT 许可](vendor/kimi/LICENSE) 和 [Mario Zechner 的 pi-tui MIT 许可](vendor/kimi/packages/pi-tui/LICENSE)。依赖各自遵循其发行包中的许可。
+## 许可证
+
+Paseo TUI 采用 [GNU 通用公共许可证第 3 版](LICENSE)，仅限第 3 版（`GPL-3.0-only`）。
+
+第三方代码保留各自的许可证和版权声明。Kimi Code 与 pi-tui 分别保留 [Moonshot AI 的 MIT 许可证](vendor/kimi/LICENSE) 和 [Mario Zechner 的 MIT 许可证](vendor/kimi/packages/pi-tui/LICENSE)。Paseo 客户端 SDK 采用 [Apache 2.0 许可证](https://github.com/getpaseo/paseo/blob/main/LICENSE)。
