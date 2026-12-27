@@ -109,6 +109,7 @@ async function change(
       tr("主机不支持切换设置", "Host does not support changing settings"),
     );
   if (ctx.current()) {
+    if (key === "model") ctx.remember?.(agent.provider + "/" + value);
     ctx.refresh();
     const label = {
       model: tr("模型", "Model"),

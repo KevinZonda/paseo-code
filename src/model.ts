@@ -1,4 +1,5 @@
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+import type { HostOperations } from "./transport.ts";
+import type { SessionStore } from "./storage.ts";
 import type {
   PaseoApi,
   PaseoAgentPermissionResponse,
@@ -36,7 +37,12 @@ export type Behavior = "queue" | "steer";
 export type Listener = (agents: Agent[]) => void;
 export interface Host {
   readonly sdk?: PaseoApi;
-  readonly daemon?: DaemonClient;
+  readonly daemon?: HostOperations;
+  readonly store?: SessionStore;
+  archive?(id: string): Promise<void>;
+  archived?(): Promise<Agent[]>;
+  restore?(id: string): Promise<void>;
+  fork?(id: string, instruction: string): Promise<string>;
   older?(id: string, all?: boolean): Promise<void>;
   rewind?(id: string, messageId: string): Promise<void>;
   state(): string;
@@ -57,7 +63,12 @@ export interface Host {
     images: Photo[],
     mode: Behavior,
   ): Promise<void>;
-  run(id: string, text: string): Promise<string>;
+  run(
+    id: string,
+    text: string,
+    messageId: string,
+    hostName?: string,
+  ): Promise<string>;
   create(provider: string, cwd: string): Promise<string>;
   answer(
     id: string,

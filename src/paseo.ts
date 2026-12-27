@@ -5,7 +5,8 @@ import {
   type PaseoAgentListResult,
   type PaseoClient,
 } from "@getpaseo/client";
-import { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+import { openHost } from "./transport.ts";
+import { SessionStore } from "./storage.ts";
 import { randomUUID } from "node:crypto";
 import type { Agent, Behavior, Host, Line, Listener, Photo } from "./model.ts";
 import { tr } from "./locale.ts";
@@ -208,34 +209,36 @@ export function watchTimeline(
   );
 }
 
+export function ownReply(page: Pick<Page, "entries">, messageId: string) {
+  const own = page.entries.find(
+    (e) => e.item.type === "user_message" && e.item.messageId === messageId,
+  );
+  const answer =
+    own?.turnId &&
+    page.entries
+      .filter((e) => e.turnId === own.turnId && e.seqStart > own.seqStart)
+      .findLast((e) => e.item.type === "assistant_message")?.item;
+  if (!answer || answer.type !== "assistant_message" || !answer.text)
+    throw Error("No verified reply for this prompt. Check the session.");
+  return answer.text;
+}
 export class PaseoHost implements Host {
-  readonly daemon: DaemonClient;
+  readonly daemon: ReturnType<typeof openHost>;
+  store?: SessionStore;
   readonly sdk: PaseoApi;
   private stopped = false;
   private unsubscribe?: () => void;
   private subscription?: PaseoAgentListResult["subscription"];
   constructor(url: string, password?: string) {
     // Share one socket between the SDK and the host-only operations.
-    this.daemon = new DaemonClient({
-      clientId: "ptui-" + randomUUID(),
-      clientType: "cli",
-      capabilities: { workspace_archive_warnings: true },
-      url,
-      password,
-      connectTimeoutMs: 7000,
-      reconnect: { enabled: true },
-    });
+    this.daemon = openHost(url, password);
     this.sdk = createPaseoApi(this.daemon);
   }
   state() {
     return this.daemon.getConnectionState().status;
   }
-  async connect(list: Listener, error: (e: unknown) => void) {
+  private async bounded<T>(operation: Promise<T>) {
     let timer: NodeJS.Timeout | undefined;
-    const initial = async () => {
-      await this.daemon.connect();
-      return this.sdk.agents.list({ subscribe: {}, page: { limit: 200 } });
-    };
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
         () =>
@@ -250,8 +253,19 @@ export class PaseoHost implements Host {
         9000,
       );
     });
-    const first = await Promise.race([initial(), timeout]).finally(() =>
+    return Promise.race([operation, timeout]).finally(() =>
       clearTimeout(timer),
+    );
+  }
+  async prepare() {
+    await this.bounded(this.daemon.connect());
+    const server = this.daemon.getLastServerInfoMessage()?.serverId;
+    if (server) this.store = new SessionStore(server);
+  }
+  async connect(list: Listener, error: (e: unknown) => void) {
+    await this.prepare();
+    const first = await this.bounded(
+      this.sdk.agents.list({ subscribe: {}, page: { limit: 200 } }),
     );
     if (this.stopped) {
       await first.subscription.release();
@@ -355,18 +369,31 @@ export class PaseoHost implements Host {
       ...(images.length ? { images } : {}),
     });
   }
-  async run(id: string, text: string) {
+  async run(
+    id: string,
+    text: string,
+    messageId: string = randomUUID(),
+    hostName?: string,
+  ) {
+    const resume =
+      "ptui " + (hostName ? "--host " + hostName + " " : "") + "-S " + id;
     const result = await this.sdk.agents
       .ref(id)
-      .run(text, { activeTurnBehavior: "queue" });
+      .run(text, { activeTurnBehavior: "queue", messageId });
     if (result.status === "permission")
-      throw Error("Approval required. Open ptui -S " + id);
-    if (result.status === "timeout")
-      throw Error("Timed out. Check ptui -S " + id);
+      throw Error("Approval required. Open " + resume);
+    if (result.status === "timeout") throw Error("Timed out. Check " + resume);
     if (result.status === "error")
       throw Error(result.error || "Agent failed: " + id);
-    if (!result.lastMessage) throw Error("No reply from session " + id);
-    return result.lastMessage;
+    // waitForFinish is session-wide. Never return another window's answer.
+    const page = await this.sdk.agents.ref(id).timeline.refetch({
+      direction: "tail",
+      limit: 60,
+      wholeTurns: true,
+      projection: "projected",
+    });
+    if (page.error) throw Error(String(page.error));
+    return ownReply(page, messageId);
   }
   async create(provider: string, cwd: string) {
     const agent = await this.sdk.agents.create({
@@ -374,6 +401,46 @@ export class PaseoHost implements Host {
       cwd,
     });
     return agent.id;
+  }
+  async archive(id: string) {
+    await this.sdk.agents.ref(id).archive();
+  }
+  async archived() {
+    const agents: Agent[] = [];
+    let cursor: string | undefined;
+    do {
+      const result = await this.sdk.agents.list({
+        filter: { includeArchived: true, archivedOnly: true },
+        page: { limit: 200, cursor },
+      });
+      for (const { agent } of result.entries)
+        if (agent.archivedAt) agents.push(agent);
+      cursor = result.pageInfo.hasMore
+        ? (result.pageInfo.nextCursor ?? undefined)
+        : undefined;
+    } while (cursor);
+    return agents;
+  }
+  async restore(id: string) {
+    await this.daemon.unarchiveAgent(id);
+  }
+  async fork(id: string, instruction: string) {
+    const source = (await this.sdk.agents.ref(id).refresh())?.agent;
+    if (!source?.model) throw Error("Source model unavailable");
+    const result = await this.daemon.buildAgentForkContext(id);
+    if (result.error || !result.attachment)
+      throw Error(result.error || "No fork context available");
+    const child = await this.sdk.agents.create({
+      cwd: source.cwd,
+      config: {
+        provider:
+          source.provider + "/" + (source.runtimeInfo?.model ?? source.model),
+      },
+      title: "Fork · " + (source.title || source.id.slice(0, 8)),
+      attachments: [result.attachment],
+      prompt: instruction,
+    });
+    return child.id;
   }
   async answer(
     id: string,

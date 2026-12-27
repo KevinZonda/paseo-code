@@ -4,7 +4,7 @@ import { SessionCompletions } from "../src/editor.ts";
 import { DemoHost } from "../src/demo.ts";
 import type { Agent, Host } from "../src/model.ts";
 import type { PaseoAgentCommandsResult } from "@getpaseo/client";
-import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
+import type { HostOperations } from "../src/transport.ts";
 
 const agent: Agent = {
   id: "remote",
@@ -16,7 +16,7 @@ const agent: Agent = {
   status: "idle",
   updatedAt: "2026-01-01T00:00:00Z",
 };
-type Files = DaemonClient["getDirectorySuggestions"];
+type Files = HostOperations["getDirectorySuggestions"];
 type Commands = (id: string) => Promise<PaseoAgentCommandsResult["commands"]>;
 
 function fixture(files?: Files, commands?: Commands) {

@@ -115,8 +115,32 @@ export class DemoHost implements Host {
   async create(provider: string, cwd: string) {
     const [name, ...model] = provider.split("/");
     const id = this.add("新会话", cwd, name, model.join("/"));
-    this.list([...this.agents]);
+    this.list(this.agents.filter((a) => !a.archivedAt));
     return id;
+  }
+  async archive(id: string) {
+    this.agents.find((a) => a.id === id)!.archivedAt = new Date().toISOString();
+    this.list(this.agents.filter((a) => !a.archivedAt));
+  }
+  async archived() {
+    return this.agents.filter((a) => a.archivedAt);
+  }
+  async restore(id: string) {
+    this.agents.find((a) => a.id === id)!.archivedAt = null;
+    this.list(this.agents.filter((a) => !a.archivedAt));
+  }
+  async fork(id: string, instruction: string) {
+    const src = this.agents.find((a) => a.id === id)!;
+    const created = this.add(
+      "Fork · " + src.title,
+      src.cwd,
+      src.provider,
+      src.model!,
+    );
+    this.history.set(created, [...this.history.get(id)!]);
+    await this.send(created, instruction, [], "queue");
+    this.list(this.agents.filter((a) => !a.archivedAt));
+    return created;
   }
   async answer(
     id: string,
@@ -131,7 +155,7 @@ export class DemoHost implements Host {
     this.history
       .get(id)!
       .push({ role: "note", text: allow ? "已允许" : "已拒绝" });
-    this.list([...this.agents]);
+    this.list(this.agents.filter((a) => !a.archivedAt));
     this.watchers.get(id)?.([...this.history.get(id)!]);
   }
   async close() {

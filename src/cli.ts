@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { posix, resolve, win32 } from "node:path";
 import { text } from "node:stream/consumers";
@@ -8,7 +9,7 @@ import { createWorktree, validateWorktree } from "./worktree.ts";
 
 export const help = `Usage: ptui [directory] [options]    (also: paseo-tui)
 
-  [directory]          Resolve a local path from the current directory
+  [directory]          Open a path relative to the host's default directory
 
   -c, --continue       Resume the latest session in this directory
   -S, --session [id]   Pick a session or open an ID / unique prefix
@@ -16,22 +17,25 @@ export const help = `Usage: ptui [directory] [options]    (also: paseo-tui)
   -m, --model <name>   Start a new session with provider/model
   -w, --worktree [name]  Create a Git worktree on the host
       --worktree-base <ref>  Use a starting ref with -w
-      --cwd <path>     Use a host path as-is instead of a local directory
+      --cwd <path>     Working directory on the selected host
   -p, --prompt [text]  Run once and print the answer
       --stdin          Read the prompt from stdin with -p
       --file <path>    Read the prompt from a local UTF-8 file with -p
       --output-format <format>  Print text (default) or stream-json with -p
-      --url <url>      Paseo WebSocket URL (default: ws://127.0.0.1:6767/ws)
+      --host <name>    Use a saved host (ptui host --help)
+      --url <url>      Direct endpoint, Relay URI or pairing link
       --check          Check connectivity and count sessions
       --demo           Use an in-memory host
   -V, --version        Show version
   -h, --help           Show help
 
 Without flags, open the latest session in this directory. F3 lists all sessions.
--p creates a session using -m, PASEO_MODEL or the latest local session's model.
+-p creates a session using -m, PASEO_MODEL, the saved model or the latest session's model.
 Use -c or -S <id> to send to an existing session instead.
 Set PASEO_URL and PASEO_PASSWORD to connect to a remote host.
 
+  ptui host add lab 192.168.1.10:6767 --cwd /srv/project
+  ptui --host lab . -c
   ptui . -c
   ptui ./project -m codex/gpt-5.5
   ptui -p "Review this project" --output-format stream-json
@@ -45,6 +49,7 @@ export interface Launch {
   model?: string;
   worktree?: string;
   worktreeBase?: string;
+  hostName?: string;
 }
 
 function validModel(model: string) {
@@ -79,6 +84,7 @@ export function parseCli(argv: string[]) {
       version: { type: "boolean", short: "V" },
       demo: { type: "boolean" },
       check: { type: "boolean" },
+      host: { type: "string" },
       url: { type: "string" },
       cwd: { type: "string" },
       continue: { type: "boolean", short: "c" },
@@ -100,6 +106,8 @@ export function parseCli(argv: string[]) {
     if (seen.has(name)) throw Error("Duplicate option --" + name);
     seen.add(name);
   }
+  if (v.host !== undefined && (!v.host || v.url !== undefined || v.demo))
+    throw Error("Use --host <name> without --url or --demo");
   const session = v.session ?? v.resume;
   const modes = [
     session !== undefined,
@@ -130,7 +138,12 @@ export function parseCli(argv: string[]) {
     throw Error("Choose either a directory or --cwd, not both");
   if ((path ?? v.cwd)?.trim() === "")
     throw Error("Expected a non-empty directory");
-  const cwd = path === undefined ? v.cwd : resolve(path);
+  const cwd =
+    path !== undefined
+      ? resolve(path)
+      : v.cwd === "." || v.cwd === ".."
+        ? resolve(v.cwd)
+        : v.cwd;
   if (v.prompt === undefined) {
     if (v["output-format"] !== undefined)
       throw Error("--output-format requires -p");
@@ -146,7 +159,14 @@ export function parseCli(argv: string[]) {
         "Choose one prompt source: -p <text>, -p --stdin or -p --file <path>",
       );
   }
-  return { ...v, session, cwd, worktreeBase, outputFormat } as const;
+  return {
+    ...v,
+    session,
+    pathArg: path ?? v.cwd,
+    cwd,
+    worktreeBase,
+    outputFormat,
+  } as const;
 }
 
 export async function readPrompt(options: ReturnType<typeof parseCli>) {
@@ -163,7 +183,7 @@ export async function readPrompt(options: ReturnType<typeof parseCli>) {
 }
 
 // Compare paths in the host's dialect, even from a different operating system.
-function directory(path: string) {
+export function directory(path: string) {
   const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(path);
   const dialect = windows ? win32 : posix;
   let key = dialect.normalize(path);
@@ -226,8 +246,16 @@ export async function runPrompt(
           );
     id = await host.create(model, cwd);
   }
-  const run = () => host.run(id, prompt);
+  const messageId = randomUUID();
+  const run = () => host.run(id, prompt, messageId, launch.hostName);
   return emit
-    ? streamPrompt(id, host.sdk?.agents.ref(id).timeline, run, emit)
+    ? streamPrompt(
+        id,
+        host.sdk?.agents.ref(id).timeline,
+        run,
+        emit,
+        messageId,
+        launch.hostName,
+      )
     : run();
 }

@@ -61,7 +61,11 @@ export async function streamPrompt(
   timeline: Pick<PaseoAgentTimelineHandle, "subscribe"> | undefined,
   run: () => Promise<string>,
   emit: (message: StreamEvent) => void,
+  messageId: string,
+  hostName?: string,
 ) {
+  const command =
+    "ptui " + (hostName ? "--host " + hostName + " " : "") + "-r " + id;
   let active = false;
   let pending = "";
   let lastSeq = -1;
@@ -79,15 +83,17 @@ export async function streamPrompt(
       event.type === "replacement" ||
       event.type === "rewind"
     )
-      throw Error("Timeline changed. Check ptui -S " + id);
-    if (
-      event.type === "turn_canceled" &&
-      (!turnId || !event.turnId || turnId === event.turnId)
-    )
+      throw Error("Timeline changed. Check " + command);
+    if (event.type === "turn_canceled" && turnId && turnId === event.turnId)
       throw Error("Canceled: " + event.reason);
     if (event.type !== "timeline") return;
-    if (turnId && event.turnId && turnId !== event.turnId) return;
-    turnId ??= event.turnId;
+    // Session subscriptions include other windows. Bind only at our own message.
+    if (
+      event.item.type === "user_message" &&
+      event.item.messageId === messageId
+    )
+      turnId = event.turnId;
+    if (!turnId || event.turnId !== turnId) return;
     if ("seq" in update && update.seq !== undefined) {
       if (update.seq <= lastSeq) return;
       lastSeq = update.seq;
@@ -139,10 +145,9 @@ export async function streamPrompt(
       failure.promise,
       Promise.resolve().then(run),
     ]);
-    // waitForFinish supplies the merged answer, including any final deltas
+    // run() supplies the verified answer, including any final deltas
     // still in transit. Don't print a second copy from the live subscription.
     emit({ role: "assistant", content: answer });
-    const command = "ptui -r " + id;
     emit({
       role: "meta",
       type: "session.resume_hint",

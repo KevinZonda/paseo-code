@@ -1,5 +1,11 @@
+import {
+  hostCommand,
+  target,
+  workingDirectory,
+  type HostRoute,
+} from "./hosts.ts";
 import pkg from "../package.json" with { type: "json" };
-import { help, parseCli, readPrompt, runPrompt } from "./cli.ts";
+import { help, parseCli, readPrompt, runPrompt, type Launch } from "./cli.ts";
 import { ProcessTerminal } from "@moonshot-ai/pi-tui";
 import { isEditingDraft } from "./shell-actions.ts";
 import { App } from "./app.ts";
@@ -9,11 +15,17 @@ import { errorText, type Agent } from "./model.ts";
 import { flat, safe } from "./view.ts";
 
 async function main() {
+  if (process.argv[2] === "host")
+    return console.log(await hostCommand(process.argv.slice(3)));
   const values = parseCli(process.argv.slice(2));
   if (values.help) return console.log(help);
   if (values.version) return console.log(pkg.version);
+  const route = values.demo ? undefined : target(values.host, values.url);
   const launch = {
-    cwd: values.cwd ?? (values.demo ? demoCwd : process.cwd()),
+    hostName: route?.name,
+    cwd: route
+      ? workingDirectory(route, values.pathArg)
+      : (values.cwd ?? demoCwd),
     model: values.model,
     session: values.session,
     continue: values.continue,
@@ -21,12 +33,9 @@ async function main() {
     worktreeBase: values.worktreeBase,
   };
   const prompt = await readPrompt(values);
-  const url = values.url || process.env.PASEO_URL || "ws://127.0.0.1:6767/ws";
-  if (!values.demo && !/^wss?:$/.test(new URL(url).protocol))
-    throw Error("请提供 ws:// 或 wss:// 地址");
-  const host = values.demo
-    ? new DemoHost(launch.cwd)
-    : new PaseoHost(url, process.env.PASEO_PASSWORD);
+  const host = route
+    ? new PaseoHost(route.connection, route.password)
+    : new DemoHost(launch.cwd);
   if (values.check || prompt !== undefined) {
     try {
       let catalog: Agent[] = [];
@@ -46,12 +55,20 @@ async function main() {
           catalog,
           launch,
           prompt,
-          process.env.PASEO_MODEL,
+          process.env.PASEO_MODEL ??
+            ("store" in host ? host.store?.model : undefined),
           values.outputFormat === "stream-json"
             ? (event) => console.log(JSON.stringify(event))
             : undefined,
         );
         if (values.outputFormat === "text") console.log(safe(answer));
+        if (launch.model && "store" in host) {
+          try {
+            host.store?.remember(launch.model);
+          } catch (e) {
+            console.error(flat(errorText(e)));
+          }
+        }
       }
     } finally {
       await host.close();
@@ -78,13 +95,34 @@ async function main() {
     }
     if (e) console.error(flat(errorText(e)));
   };
-  const app = new App(
-    new ProcessTerminal(),
-    host,
-    () => void finish(),
-    undefined,
-    launch,
-  );
+  const open = (backend: PaseoHost | DemoHost, options: Launch): App =>
+    new App(
+      new ProcessTerminal(),
+      backend,
+      () => void finish(),
+      undefined,
+      options,
+      backend instanceof PaseoHost ? switchHost : undefined,
+    );
+  let app = open(host, launch);
+  // Authenticate before tearing down the current UI. Build a fresh terminal
+  // and subscription set so late notifications cannot cross host boundaries.
+  async function switchHost(dest: HostRoute, current: () => boolean) {
+    const options = { hostName: dest.name, cwd: workingDirectory(dest) };
+    const next = new PaseoHost(dest.connection, dest.password);
+    let attached = false;
+    try {
+      await next.prepare();
+      if (closing || !current()) return;
+      await app.stop();
+      if (closing) return;
+      app = open(next, options);
+      attached = true;
+      await app.start().catch(finish);
+    } finally {
+      if (!attached) await next.close();
+    }
+  }
   process.on("SIGINT", () => {
     if (!isEditingDraft()) void finish();
   });

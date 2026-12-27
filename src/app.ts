@@ -1,3 +1,5 @@
+import { menu as showChoices } from "./menu.ts";
+import { savedHosts, target, defaultURL, type HostRoute } from "./hosts.ts";
 import {
   ProcessTerminal,
   getImageDimensions,
@@ -8,7 +10,9 @@ import {
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
-import { findSession, type Launch } from "./cli.ts";
+import { sessionsCommand, pickDirectory } from "./sessions.ts";
+import { gitCommand } from "./git.ts";
+import { directory, findSession, type Launch } from "./cli.ts";
 import { clipboard } from "./clipboard.ts";
 import {
   errorText,
@@ -65,6 +69,12 @@ for (const cmd of ["/tasks", "/queue", "/title", "/usage", "/status"])
   commands.set(cmd, tasks);
 commands.set("/worktree", (ctx, _, arg) => worktree(ctx, arg));
 
+for (const cmd of ["/git", "/diff", "/review", "/changes"])
+  commands.set(cmd, gitCommand);
+for (const cmd of ["/archive", "/restore", "/fork", "/compact"])
+  commands.set(cmd, sessionsCommand);
+commands.set("/cd", (ctx, _, arg) => pickDirectory(ctx, arg));
+
 interface Draft {
   editor: Prompt;
   photos: { placeholder: string; id: number; image: Photo }[];
@@ -93,6 +103,13 @@ export class App {
   private drafts = new Map<string, Draft>();
   private id = "";
   private preferred?: string;
+  private opening = false;
+  private draftKey = "startup";
+  private pinned = new Set<string>();
+  private favorites = new Set<string>();
+  private saveTimer?: NodeJS.Timeout;
+  private savedDraft = "";
+  private lastModel?: string;
   private rows: Line[] = [];
   private notice = "";
   private approval?: Agent["pendingPermissions"][number];
@@ -113,6 +130,10 @@ export class App {
     private exit: () => void,
     private clipIO = clipboard,
     private launch?: Launch,
+    private switchHost?: (
+      route: HostRoute,
+      current: () => boolean,
+    ) => Promise<void>,
   ) {
     let warning: unknown;
     this.settings = readSettings((e) => {
@@ -148,6 +169,13 @@ export class App {
       void this.submit(text);
     };
     this.draft().editor.attach(this.editor);
+    const changed = this.editor.onChange;
+    this.editor.onChange = (text) => {
+      changed?.call(this.editor, text);
+      clearTimeout(this.saveTimer);
+      if (this.host.store && this.ready && !this.stopped)
+        this.saveTimer = setTimeout(() => this.persist(), 400);
+    };
     if (warning) this.error(warning);
     let targets: (string | undefined)[] = [];
     const side = row((w) => {
@@ -163,6 +191,7 @@ export class App {
     side.handleMouse = (event) => {
       if (
         this.ready &&
+        !this.opening &&
         !this.panel &&
         event.type === "click" &&
         event.button === "left" &&
@@ -184,13 +213,62 @@ export class App {
     return this.agents.find((a) => a.id === this.id);
   }
   private draft() {
-    let draft = this.drafts.get(this.id);
+    let draft = this.drafts.get(this.draftKey);
     if (!draft) {
-      const id = this.id;
+      const id = this.draftKey;
       draft = { editor: new Prompt(), photos: [], busy: false };
       this.drafts.set(id, draft);
     }
     return draft;
+  }
+  private snapshot() {
+    let text = this.editor.getExpandedText();
+    for (const photo of this.draft().photos)
+      text = text.replaceAll(photo.placeholder, "");
+    return { text, history: this.state.promptHistory.entries };
+  }
+  private persist() {
+    clearTimeout(this.saveTimer);
+    if (!this.host.store?.savesText || this.draftKey === "startup") return;
+    try {
+      const state = this.snapshot(),
+        key = JSON.stringify(state);
+      if (this.savedDraft === key) return;
+      this.host.store.write(this.draftKey, state.text, state.history);
+      this.savedDraft = key;
+    } catch (e) {
+      this.error(e);
+    }
+  }
+  private remember(model: string) {
+    this.lastModel = model;
+    try {
+      this.host.store?.remember(model);
+    } catch (e) {
+      this.error(e);
+    }
+  }
+  private openCreated(id: string) {
+    if (this.stopped) return;
+    this.select(id, true);
+    // A create response may precede the catalog update. Never keep the
+    // previous conversation as a send target while waiting for the new one.
+    if (!this.active) this.preferred = id;
+  }
+  private async openingSession(
+    action: () => Promise<string>,
+    current: () => boolean,
+  ) {
+    if (this.opening || !current()) return;
+    this.opening = true;
+    try {
+      const id = await action();
+      if (!current()) return;
+      this.openCreated(id);
+      return id;
+    } finally {
+      this.opening = false;
+    }
   }
   private layoutSidebar() {
     const root = this.ui.getLayoutRoot();
@@ -225,7 +303,10 @@ export class App {
         : state === "demo"
           ? tr("离线演示", "Demo")
           : flat(state);
-    const parts = [status, a ? name(a) : "Paseo"];
+    const parts = [
+      this.launch?.hostName ? status + " · " + this.launch.hostName : status,
+      a ? name(a) : "Paseo",
+    ];
 
     this.state.footer.setTransientHint(this.notice ? flat(this.notice) : null);
     this.state.footer.setWarningHint(
@@ -327,12 +408,34 @@ export class App {
     this.ui.setFocus(view);
     this.ui.requestRender();
   }
-  private sessions() {
+  private sessions(filter = "") {
+    const cwd = directory(
+      this.active?.cwd ?? this.launch?.cwd ?? process.cwd(),
+    );
+    const list = this.agents.filter((a) =>
+      filter === "." || filter === "project"
+        ? directory(a.cwd) === cwd
+        : filter === "favorites"
+          ? this.favorites.has(a.id)
+          : filter === "pinned"
+            ? this.pinned.has(a.id)
+            : !filter || a.cwd.toLowerCase().includes(filter.toLowerCase()),
+    );
+    list.sort(
+      (a, b) => Number(this.pinned.has(b.id)) - Number(this.pinned.has(a.id)),
+    );
+    if (filter && !list.length) {
+      this.notify(tr("无匹配会话", "No matching sessions"));
+      return;
+    }
     this.showPanel(
       new SessionPickerComponent({
-        sessions: this.agents.map((a) => ({
+        sessions: list.map((a) => ({
           id: a.id,
-          title: name(a),
+          title:
+            (this.pinned.has(a.id) ? "↑ " : "") +
+            (this.favorites.has(a.id) ? "★ " : "") +
+            name(a),
           work_dir: flat(a.cwd),
           updated_at: a.updatedAt ? Date.parse(a.updatedAt) : 0,
         })),
@@ -486,8 +589,8 @@ export class App {
             )
           : (this.launch ? flat(this.launch.cwd) + " · " : "") +
               tr(
-                "输入 /new 选择模型新建会话，或按 F3 选择会话。",
-                "Type /new to choose a model or press F3 to open a session.",
+                "输入消息即可新建会话，或按 F3 选择会话。",
+                "Type a message to start or press F3 to open a session.",
               ),
       );
     this.transcript.set(content, this.active?.cwd, !p && !this.showingHelp);
@@ -496,6 +599,7 @@ export class App {
   }
   private select(id: string, force = false) {
     if (this.stopped || (!force && id === this.id)) return;
+    this.persist();
     this.preferred = undefined;
     this.unsubscribe?.();
     this.queueStop?.();
@@ -504,7 +608,22 @@ export class App {
     this.transcript.clear();
     this.draft().editor.detach(this.editor, this.state.promptHistory.entries);
     this.id = id;
+    this.draftKey = id
+      ? "agent:" + id
+      : "cwd:" + directory(this.launch?.cwd ?? process.cwd());
+    const first = !this.drafts.has(this.draftKey);
     this.draft().editor.attach(this.editor);
+    if (first && this.host.store) {
+      try {
+        const saved = this.host.store.read(this.draftKey);
+        for (const entry of saved.history.reverse())
+          this.editor.addToHistory(entry);
+        this.editor.setText(saved.text);
+      } catch (e) {
+        this.error(e);
+      }
+    }
+    this.savedDraft = JSON.stringify(this.snapshot());
     configureEditor(this.editor, this.host, this.active);
     this.state.notifyPanel.clearUpdates();
 
@@ -575,7 +694,7 @@ export class App {
       this.quit();
       return true;
     }
-    if (!this.ready) return true;
+    if (!this.ready || this.opening) return true;
     this.quitArmed = false;
     if (this.panel) {
       if (matchesKey(data, "escape")) {
@@ -710,7 +829,11 @@ export class App {
   }
   // A slow picker or command must never act on a different session. A feature
   // can replace its own panel, but user navigation revokes its callbacks.
-  private context(): FeatureContext {
+  private context(first?: {
+    text: string;
+    draft: Draft;
+    input: string;
+  }): FeatureContext {
     let token = ++this.operation;
     const current = () => !this.stopped && token === this.operation;
     return {
@@ -738,37 +861,115 @@ export class App {
       refresh: () => {
         if (current()) this.display();
       },
+      selectAfter: async (action) => {
+        await this.openingSession(action, current);
+      },
+      remember: (model) => this.remember(model),
       create: async (provider, cwd) => {
-        if (!current()) return;
-        const created = await this.host.create(provider, cwd);
-        if (!current()) return;
-        if (this.agents.some((a) => a.id === created)) this.select(created);
-        else this.preferred = created;
+        const created = await this.openingSession(async () => {
+          const id = await this.host.create(provider, cwd);
+          this.remember(provider);
+          if (first && current()) first.draft.editor.setText("");
+          return id;
+        }, current);
+        if (!created || !first) return;
+        const next = this.draft();
+        next.photos = first.draft.photos;
+        first.draft.photos = [];
+        next.busy = true;
+        this.editor.addToHistory(first.input);
+        try {
+          await this.host.send(
+            created,
+            first.text,
+            next.photos.map((p) => p.image),
+            "queue",
+          );
+          this.clearImages(next);
+        } catch (error) {
+          next.editor.setText(first.input);
+          this.error(error);
+        } finally {
+          next.busy = false;
+          this.persist();
+        }
       },
       openDirectory: (cwd) => {
         if (!current()) return;
-        this.launch = { cwd };
+        this.launch = { cwd, hostName: this.launch?.hostName };
         this.select(findSession(this.agents, this.launch)?.id ?? "", true);
       },
     };
   }
-  private quit() {
-    const unsaved = [...this.drafts.values()].some(
-      (d) => d.busy || d.editor.getText(),
+  private hosts(arg: string) {
+    const switchTo = this.switchHost;
+    if (!switchTo)
+      throw Error(
+        tr("演示模式无法切换主机", "Host switching unavailable in demo"),
+      );
+    const ctx = this.context();
+    const choose = async (alias: string) => {
+      if (this.unsaved())
+        throw Error(
+          tr(
+            "请先处理未保存的草稿、附件和进行中的操作",
+            "Resolve unsaved drafts, attachments and pending actions first",
+          ),
+        );
+      const route =
+        alias === "@default"
+          ? target(undefined, process.env.PASEO_URL || defaultURL)
+          : target(alias);
+      this.opening = true;
+      try {
+        this.notify(tr("正在连接 ", "Connecting to ") + alias);
+        await switchTo(route, ctx.current);
+      } finally {
+        this.opening = false;
+      }
+    };
+    if (arg) return choose(arg);
+    showChoices(
+      ctx,
+      tr("切换主机", "Switch host"),
+      [
+        ...savedHosts().map((h) => ({
+          label: h.name,
+          description: [h.kind, h.cwd].filter(Boolean).join(" · "),
+          select: () => choose(h.name),
+        })),
+        {
+          label: "@default",
+          description: "PASEO_URL / localhost",
+          select: () => choose("@default"),
+        },
+      ],
+      tr("使用 ptui host add 添加主机", "Add hosts with ptui host add"),
+      true,
     );
-    if (unsaved && !this.quitArmed) {
+  }
+  private unsaved() {
+    return [...this.drafts.values()].some(
+      (d) =>
+        d.busy ||
+        d.photos.length ||
+        (!this.host.store?.savesText && d.editor.getText()),
+    );
+  }
+  private quit() {
+    if (this.unsaved() && !this.quitArmed) {
       this.quitArmed = true;
       this.notify(
         tr(
-          "还有草稿或操作未完成，再按一次 Ctrl+Q 退出并放弃草稿",
-          "Unsaved drafts or actions in progress. Press Ctrl+Q again to discard and exit.",
+          "还有未完成的操作或附件，再按一次 Ctrl+Q 退出",
+          "Unsaved changes or actions in progress. Press Ctrl+Q again to exit.",
         ),
       );
     } else this.exit();
   }
   private async photo() {
     const d = this.draft();
-    if (d.busy || !this.active) {
+    if (d.busy || this.preferred) {
       this.notify(
         tr(
           "请先选择空闲的输入框",
@@ -835,6 +1036,7 @@ export class App {
     const cmd = commandName(word);
     const arg = raw.slice(word.length).trim();
     try {
+      if (cmd === "/host") return await this.hosts(arg);
       if (cmd === "/stop") return await this.interrupt();
       if (cmd === "/language" || cmd === "/notifications") {
         const key = cmd.slice(1);
@@ -878,8 +1080,22 @@ export class App {
         d.busy = true;
         return await feature(this.context(), cmd, arg);
       }
+      if (cmd === "/pin" || cmd === "/favorite") {
+        if (!this.active) throw Error(tr("请先选择会话", "Select a session"));
+        const group = cmd === "/pin" ? "pinned" : "favorites",
+          set = this[group];
+        const add = this.host.store?.toggle(id, group) ?? !set.has(id);
+        if (add) set.add(id);
+        else set.delete(id);
+        this.notify(cmd + " · " + (add ? "on" : "off"));
+        return;
+      }
+      if (cmd === "/favorites") {
+        this.sessions("favorites");
+        return;
+      }
       if (cmd === "/resume") {
-        this.sessions();
+        this.sessions(arg);
         return;
       }
       if (cmd === "/settings") {
@@ -941,8 +1157,10 @@ export class App {
         this.select(target.id);
         return;
       }
-      if (!this.active)
-        throw Error(tr("请先选择或新建会话", "Choose a session or use /new"));
+      if (!this.active && (this.id || this.preferred || cmd === "/steer"))
+        throw Error(
+          tr("会话尚未就绪，请稍后重试", "Session is not ready. Try again."),
+        );
       if (cmd === "/steer" && !args.length)
         throw Error(tr("用法 /steer 追加内容", "Usage: /steer <message>"));
       const text =
@@ -952,6 +1170,14 @@ export class App {
             ? raw.slice(1)
             : raw;
       d.busy = true;
+      if (!this.active) {
+        d.editor.setText(input);
+        const ctx = this.context({ text, input, draft: d });
+        const model = process.env.PASEO_MODEL || this.lastModel;
+        if (model) await ctx.create(model, ctx.cwd);
+        else await models(ctx, "/new", "");
+        return;
+      }
       this.ui.requestRender();
       await this.host.send(
         id,
@@ -1016,12 +1242,18 @@ export class App {
       }
       this.agents = [...groups.values()].flat();
       if (!this.ready) return;
-      if (this.preferred && this.agents.some((a) => a.id === this.preferred)) {
-        this.select(this.preferred);
-      } else if (this.id && !this.active) this.select("");
+      if (this.preferred && this.active) {
+        this.preferred = undefined;
+        configureEditor(this.editor, this.host, this.active);
+      } else if (this.id && !this.active && !this.preferred) this.select("");
       this.display();
     }, this.error);
     if (this.stopped) return;
+    if (this.host.store) {
+      this.pinned = new Set(this.host.store.ids("pinned"));
+      this.favorites = new Set(this.host.store.ids("favorites"));
+      this.lastModel = this.host.store.model;
+    }
     const launch = this.launch;
     if (launch?.worktree !== undefined) {
       launch.cwd = await createWorktree(
@@ -1038,14 +1270,16 @@ export class App {
     if (this.stopped) return;
     this.ready = true;
     // The create response and the catalog update may arrive in either order.
-    if (id && !this.agents.some((a) => a.id === id)) this.preferred = id;
-    else this.select(id ?? "", true);
+    if (launch?.model) this.remember(launch.model);
+    if (id) this.openCreated(id);
+    else this.select("", true);
     if (launch?.session === "") this.sessions();
     else if (launch?.worktree !== undefined && !id)
       await models(this.context(), "/new", "").catch(this.error);
   }
   async stop() {
     if (this.stopped) return;
+    this.persist();
     this.stopped = true;
     clearInterval(this.tick);
     clearTimeout(this.clearTimer);

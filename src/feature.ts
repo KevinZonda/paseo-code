@@ -18,5 +18,7 @@ export interface FeatureContext {
   error(e: unknown): void;
   refresh(): void;
   create(providerModel: string, cwd: string): Promise<void>;
+  remember?(model: string): void;
+  selectAfter(action: () => Promise<string>): Promise<void>;
   openDirectory(cwd: string): void;
 }

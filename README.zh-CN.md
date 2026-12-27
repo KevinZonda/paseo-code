@@ -43,7 +43,7 @@ ptui --check
 ptui
 ```
 
-第一条命令显示连接状态和会话总数。第二条打开当前目录最近更新的会话。如果没有匹配的会话，可输入 `/new` 选择模型并在该目录新建，或按 **F3** 选择其他会话。
+第一条命令显示连接状态和会话总数。第二条打开当前目录最近更新的会话。如果没有匹配的会话，直接输入第一条消息。程序优先使用 `PASEO_MODEL`，其次使用上次在这台主机选择的模型。未设置时会弹出模型选择器，按 **Esc** 可保留草稿。按 **F3** 查看会话列表。
 
 连接远程主机时，用 `--url` 指定直连 WebSocket 地址，或设置环境变量 `PASEO_URL`。如果主机需要密码，请通过 `PASEO_PASSWORD` 传入。
 
@@ -53,9 +53,28 @@ ptui --url wss://paseo.example.com/ws --cwd /srv/project
 
 文件补全、Shell 命令和 Git 工作树使用 Paseo 主机。剪贴板、外部编辑器、提示词文件和 Markdown 导出使用运行 `ptui` 的机器。想把桌面截图发给远程智能体，请在本机运行 `ptui` 并连接远程主机。
 
+### 保存多台主机和使用 Relay
+
+可为直连地址或 Paseo 配对链接设置别名。以下 Relay 示例需要先将完整的配对链接或 `relay://` 地址放入本地环境变量 `HOME_PAIRING`。
+
+```sh
+ptui host add lab 192.168.1.20:6767 --cwd /srv/project
+ptui host add home --from-env HOME_PAIRING --cwd /home/me/project
+ptui host list
+ptui --host home --check
+ptui --host home .
+ptui host use lab
+ptui host use --default
+ptui host remove lab
+```
+
+- `host use` 设置以后启动时的默认主机，`--host` 只对本次启动生效。进入界面后用 `/host` 选择主机，或用 `/host lab` 直接切换。`/host @default` 回到 `PASEO_URL` 或本机地址。网络中断后 SDK 会自动重连。
+- `--from-env` 只保存变量名。单独设置密码时加上 `--password-env LAB_PASSWORD`，命名主机不会沿用全局 `PASEO_PASSWORD`。请妥善保管配对链接。无密码的链接也可通过管道传给 `ptui host add home --stdin`，地址和配对信息会写入 `~/.paseo-tui/hosts.json`。
+- 用 `/cd` 浏览主机目录，或用 `/cd /srv/project` 直接打开。保存主机时设置的 `--cwd` 是相对路径的起点。未设置时远程主机从 `~` 开始，需要用 `-c` 精确匹配会话时建议指定主机上的绝对路径。
+
 ## 命令行参数
 
-`ptui .` 和 `ptui` 都会打开当前目录。用 `ptui ..` 打开上级目录，或用 `ptui ./project` 打开子目录。路径含空格时请加引号。CLI 在本机解析这些路径。指定远程目录时，请改用 `--cwd`，不要同时传入两个目录。
+`ptui .` 和 `ptui` 都会打开当前目录。用 `ptui ..` 打开上级目录，或用 `ptui ./project` 打开子目录。路径含空格时请加引号。`--cwd .` 与 `.` 使用相同的起始目录，两种写法任选其一。
 
 | 命令 | 用途 |
 | --- | --- |
@@ -81,7 +100,7 @@ ptui -p --file prompt.txt
 ptui -c -p "总结这次改动" --output-format stream-json
 ```
 
-提示词可以来自命令行文本、管道或本地 UTF-8 文件，每次选一种。`-p` 默认新建会话，依次尝试使用 `-m`、环境变量 `PASEO_MODEL` 和当前目录最近会话的模型。新目录首次使用时请指定模型。要向已有会话发送消息，请加上 `-c` 或 `-S <id>`。
+提示词可以来自命令行文本、管道或本地 UTF-8 文件，每次选一种。`-p` 默认新建会话，依次尝试使用 `-m`、环境变量 `PASEO_MODEL`、这台主机上次选择的模型和当前目录最近会话的模型。没有可用默认值时请指定 `-m`。要向已有会话发送消息，请加上 `-c` 或 `-S <id>`。
 
 标准输出默认只包含回复。加上 `--output-format stream-json` 后，每行输出一个 JSON 事件，包括 `assistant`、`tool` 消息和最后一条带会话 ID、恢复命令的 `meta` 事件。工具结果可能包含文件内容，分享日志前请先检查。
 
@@ -123,6 +142,21 @@ ptui -c -p "总结这次改动" --output-format stream-json
 | 导出对话 | `/export` 将对话保存为本地 Markdown 文件，`/export notes.md` 指定文件名 |
 | 回退对话 | `/undo` 选择一条提示词，确认后移除该条及后续对话。工作区文件保持不变。 |
 
+### 整理会话与审阅改动
+
+| 操作 | 命令 |
+| --- | --- |
+| 筛选会话 | `/resume .` 查看当前目录，`/resume api` 筛选路径中包含 api 的会话，`/resume pinned` 查看置顶会话 |
+| 标记会话 | `/pin` 切换置顶，`/favorite` 切换收藏，`/favorites` 查看收藏 |
+| 归档与恢复 | `/archive` 确认后归档，`/restore` 打开归档列表，`/restore <id>` 支持唯一前缀 |
+| 带上下文新建会话 | `/fork [指令]` 确认后发送主机生成的上下文附件及首条消息，默认请求总结进度 |
+| 压缩上下文 | `/compact` 需要服务提供方声明支持该命令 |
+| 查看工作区 | `/git` 查看分支、变更文件与行数，`/diff [文件]` 查看未提交的差异 |
+| 逐文件审阅 | `/review` 打开第一份差异，按 **← / →** 切换文件，按 **L** 返回列表 |
+| 查看会话改动 | `/changes` 仅列出会话中成功执行编辑和写入工具的文件。Shell 产生的改动请查看 Git 差异。 |
+
+连接主机后，文本草稿和每个会话最近 100 条输入历史会按服务器 ID 分开，以明文保存在本机 `~/.paseo-tui/sessions/`。图片附件只保留在内存中。设置 `PASEO_TUI_NO_HISTORY=1` 可停止读写草稿和输入历史，模型偏好、置顶和收藏仍可使用。
+
 ### 偏好设置与快捷键
 
 | 操作 | 快捷键或命令 |
@@ -149,8 +183,8 @@ Paseo TUI 将偏好设置保存到 `~/.paseo-tui/settings.json`，可通过 `PAS
 
 ## 当前限制
 
-- 每次运行只能直连一台主机，暂不支持配对链接或中继连接。
-- 模型、权限、工具详情和会话操作取决于主机及服务提供方。完整的 Git 审阅请在 Paseo 中进行。
+- 每个窗口同时显示一台主机。需要同时查看多台主机时，可打开多个终端。
+- 模型、权限、工具详情和会话操作取决于主机及服务提供方。Git 审阅仅支持读取。
 - 桌面通知默认关闭，开启后可能显示会话标题，需要终端或桌面环境支持。
 
 <details>

@@ -25,7 +25,13 @@ function fixture() {
     },
   };
   const run = (send: () => Promise<string>) =>
-    streamPrompt("a", timeline, send, (message) => messages.push(message));
+    streamPrompt(
+      "a",
+      timeline,
+      send,
+      (message) => messages.push(message),
+      "mine",
+    );
   const publish = (event: PaseoAgentTimelineEvent["event"], seq = 1) => {
     if (event.type === "timeline")
       notify({ agentId: "a", timestamp: "2026-12-27T00:00:00Z", event, seq });
@@ -64,7 +70,13 @@ test("subscribe before prompting, emit tool calls and results live, finish with 
   let sent = false;
   const done = f.run(async () => {
     sent = true;
-    f.push({ type: "user_message", text: "do not echo" }, 1);
+    f.push(
+      { type: "user_message", text: "other", messageId: "other" },
+      0,
+      "other",
+    );
+    f.push({ ...call, status: "running", callId: "foreign" }, 1, "other");
+    f.push({ type: "user_message", text: "do not echo", messageId: "mine" }, 1);
     f.push({ type: "reasoning", text: "private" }, 2);
     f.push({ type: "assistant_message", text: "Let " }, 3);
     f.push({ type: "assistant_message", text: "Let " }, 3);
@@ -155,4 +167,19 @@ test("release timeline on failure without printing a successful response", async
   );
   assert.equal(broken.released(), 1);
   assert.deepEqual(broken.messages, []);
+});
+
+test("resume hints target the saved host", async () => {
+  const events: StreamEvent[] = [];
+  await streamPrompt(
+    "abc",
+    undefined,
+    async () => "done",
+    (e) => events.push(e),
+    "mine",
+    "office",
+  );
+  const hint = events.at(-1);
+  assert.ok(hint?.role === "meta");
+  assert.equal(hint.command, "ptui --host office -r abc");
 });

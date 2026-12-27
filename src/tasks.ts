@@ -4,62 +4,9 @@ import type {
 } from "@getpaseo/client";
 import type { FeatureContext } from "./feature.ts";
 import type { Agent } from "./model.ts";
-import { ChoicePickerComponent } from "./kimi.ts";
+import { menu, type Item } from "./menu.ts";
 import { tr } from "./locale.ts";
 import { clip, flat, name } from "./view.ts";
-
-interface Item {
-  label: string;
-  description?: string;
-  danger?: boolean;
-  select?: () => void | Promise<void>;
-}
-
-// Capture item identities in callbacks: a queue index may change while its menu is open.
-function menu(
-  ctx: FeatureContext,
-  title: string,
-  items: Item[],
-  notice?: string,
-  searchable = false,
-) {
-  if (!ctx.current()) return;
-  let consumed = false;
-  ctx.show(
-    new ChoicePickerComponent({
-      title: flat(title),
-      notice: notice && flat(notice),
-      hint: items.some((item) => item.select)
-        ? undefined
-        : tr("↑↓ 浏览 · Enter / Esc 关闭", "↑↓ Browse · Enter / Esc Close"),
-      searchable,
-      spaceSelect: false,
-      pageSize: Math.max(
-        2,
-        Math.min(8, Math.floor((ctx.terminal.rows - 11) / 2)),
-      ),
-      options: items.map(({ label, description, danger }, index) => ({
-        value: String(index),
-        label: flat(label),
-        description: description && flat(description),
-        tone: danger ? "danger" : undefined,
-      })),
-      onSelect: (value) => {
-        if (consumed || !ctx.current()) return;
-        consumed = true;
-        const item = items[Number(value)];
-        ctx.show();
-        Promise.resolve(item?.select?.()).catch((error) => {
-          if (ctx.current()) ctx.error(error);
-        });
-      },
-      onCancel: () => {
-        consumed = true;
-        if (ctx.current()) ctx.show();
-      },
-    }),
-  );
-}
 
 interface Samples {
   jobs: PaseoAgentBackgroundWorkItem[];

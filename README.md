@@ -43,7 +43,7 @@ ptui --check
 ptui
 ```
 
-The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, type `/new` to pick a model and start there, or press **F3** to choose another session.
+The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, type your first message. Paseo TUI uses `PASEO_MODEL` or the model you last chose on this host. If neither is set, pick a model to send or press **Esc** to keep your draft. **F3** opens the session list.
 
 For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_PASSWORD` if the host requires a password.
 
@@ -53,9 +53,28 @@ ptui --url wss://paseo.example.com/ws --cwd /srv/project
 
 File suggestions, shell commands, and Git worktrees use the Paseo host. The clipboard, external editor, prompt files, and Markdown exports use the machine running `ptui`. To paste desktop screenshots into a remote project, run `ptui` locally and connect to the host.
 
+### Save hosts and connect through Relay
+
+Save a direct address or a Paseo pairing link under a short name. For the Relay example, put the complete pairing link or `relay://` URI in the local environment variable `HOME_PAIRING` first.
+
+```sh
+ptui host add lab 192.168.1.20:6767 --cwd /srv/project
+ptui host add home --from-env HOME_PAIRING --cwd /home/me/project
+ptui host list
+ptui --host home --check
+ptui --host home .
+ptui host use lab
+ptui host use --default
+ptui host remove lab
+```
+
+- `host use` changes the default for future launches. `--host` selects one for this launch. In the TUI, use `/host` or `/host lab` to switch, and `/host @default` for `PASEO_URL` or localhost. The SDK reconnects after a network interruption.
+- `--from-env` stores only the variable name. For a separate password, add `--password-env LAB_PASSWORD`. Named hosts ignore the global `PASEO_PASSWORD`. Keep pairing links private. To save a password-free link from a pipe, use `ptui host add home --stdin`. Saved addresses and pairing data live in `~/.paseo-tui/hosts.json`.
+- Use `/cd` to browse the current host or `/cd /srv/project` to open a directory. A saved `--cwd` becomes the base for relative paths. Without one, a remote host starts at `~`. Use an absolute host path for exact directory matching with `-c`.
+
 ## Command line
 
-`ptui .` opens the current directory, just like `ptui`. Use `ptui ..` for the parent directory or `ptui ./project` for a subdirectory. Quote paths containing spaces. The CLI resolves these paths on your machine. For a remote path, use `--cwd` on its own.
+`ptui .` opens the current directory, just like `ptui`. Use `ptui ..` for the parent directory or `ptui ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
 
 | Command | What it does |
 | --- | --- |
@@ -81,7 +100,7 @@ ptui -p --file prompt.txt
 ptui -c -p "Summarize the changes" --output-format stream-json
 ```
 
-Supply the prompt as text, piped input or a local UTF-8 file. By default, `-p` creates a new session. It uses `-m`, then `PASEO_MODEL`, then the latest session's model in this directory. Set a model explicitly on the first run in a new directory. To send to an existing session, add `-c` or `-S <id>`.
+Supply the prompt as text, piped input or a local UTF-8 file. By default, `-p` creates a new session. It uses `-m`, then `PASEO_MODEL`, then the model saved for that host, then the latest session's model in this directory. Specify `-m` if none is available. To send to an existing session, add `-c` or `-S <id>`.
 
 By default, stdout contains just the reply. With `--output-format stream-json`, each line is a JSON event. Look for `assistant` and `tool` messages followed by a `meta` event with the session ID and resume command. Tool results can include file contents, so check the stream before sharing logs.
 
@@ -123,6 +142,21 @@ To run a non-interactive shell command on the host, enter `!git status` and revi
 | Save the conversation | `/export` writes a local Markdown file · `/export notes.md` sets the filename |
 | Rewind a conversation | `/undo` removes the selected prompt and everything after it once you confirm. Files stay unchanged. |
 
+### Organize sessions and review changes
+
+| Action | Command |
+| --- | --- |
+| Filter sessions | `/resume .` for this directory, `/resume api` for paths containing “api”, `/resume pinned` for pinned sessions |
+| Mark a session | `/pin` or `/favorite` toggles the marker. `/favorites` opens the list. |
+| Archive or restore | `/archive` asks for confirmation. `/restore` opens the archive. `/restore <id>` accepts a unique prefix. |
+| Carry context into a new session | `/fork [instruction]` asks before sending the host's context attachment and a first prompt. The default asks for a summary. |
+| Compact context | `/compact` requires a provider that advertises this command. |
+| Inspect the working tree | `/git` lists files and line counts. `/diff [file]` shows uncommitted changes. |
+| Review file by file | `/review` opens the first change. Press **← / →** to switch files and **L** for the list. |
+| See session edits | `/changes` lists successful edit and write tools in the conversation. Shell edits may only appear in the Git diff. |
+
+On a connected host, text drafts and up to 100 prompt history entries per session are saved locally in plain text under `~/.paseo-tui/sessions/`, grouped by server ID. Attached images stay in memory. Set `PASEO_TUI_NO_HISTORY=1` to skip reading and writing drafts and prompt history. This keeps model preferences, pins and favorites available.
+
 ### Preferences and shortcuts
 
 | Action | Shortcut or command |
@@ -149,8 +183,8 @@ Save this Kimi-compatible theme as `~/.paseo-tui/themes/lake.json` and run `/the
 
 ## Current limits
 
-- One direct host per process. Pairing links and relay connections are unsupported.
-- Models, permissions, tool details, and session controls vary by host and provider. Use Paseo for a full Git review.
+- Each window displays one host at a time. Open another terminal to monitor two hosts side by side.
+- Models, permissions, tool details, and session controls vary by host and provider. Git review is read-only.
 - Desktop alerts are off by default. They can include the session title and depend on terminal or desktop notification support.
 
 <details>

@@ -1,0 +1,307 @@
+import { test, after, beforeEach } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtempSync, rmSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { setTimeout as wait } from "node:timers/promises";
+import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
+import { App } from "../src/app.ts";
+import { DemoHost } from "../src/demo.ts";
+import { SessionStore } from "../src/storage.ts";
+import { parseCli } from "../src/cli.ts";
+import { hostCommand, target, local, workingDirectory } from "../src/hosts.ts";
+import { parseHostTarget } from "@getpaseo/client/node";
+import { ownReply } from "../src/paseo.ts";
+import type { Listener, Line } from "../src/model.ts";
+import { changedPaths, diffLines } from "../src/git.ts";
+
+const root = mkdtempSync(join(tmpdir(), "paseo-flow-"));
+beforeEach(() => {
+  delete process.env.PASEO_TUI_NO_HISTORY;
+  delete process.env.PASEO_MODEL;
+  process.env.PASEO_TUI_HOME = mkdtempSync(join(root, "run-"));
+});
+after(() => rmSync(root, { recursive: true, force: true }));
+
+class Fake extends DemoHost {
+  store = new SessionStore("lab");
+  sent: string[][] = [];
+  override async send(id: string, text: string) {
+    this.sent.push([id, text]);
+    await super.send(id, text, [], "queue");
+  }
+}
+async function fixture(
+  host = new Fake(),
+  cwd = "/project",
+  switchHost?: ConstructorParameters<typeof App>[5],
+) {
+  const term = new VirtualTerminal(110, 34, { matchVisibleWidth: true });
+  const app = new App(term, host, () => {}, undefined, { cwd }, switchHost);
+  const key = (s: string) => term.sendInput(s);
+  const paste = (s: string) => key("\x1b[200~" + s + "\x1b[201~");
+  const view = async () => {
+    await wait(85);
+    return (await term.flushAndGetViewport()).join("\n");
+  };
+  const submit = async (s: string) => {
+    paste(s);
+    key("\r");
+    return view();
+  };
+  await app.start();
+  await view();
+  return { host, app, term, key, paste, view, submit };
+}
+
+test("missing catalog updates never route a new draft to the old session", async () => {
+  class Late extends Fake {
+    release?: () => void;
+    override async connect(cb: Listener) {
+      await super.connect((agents) => {
+        if (agents.length > 3) this.release = () => cb(agents);
+        else cb(agents);
+      });
+    }
+  }
+  const host = new Late(),
+    f = await fixture(host, "~/BetterPaseo/PaseoTUI");
+  try {
+    await f.submit("/new codex/test /next");
+    await f.submit("keep this draft");
+    assert.deepEqual(host.sent, []);
+    host.release!();
+    assert.match(await f.view(), /keep this draft/);
+    f.key("\r");
+    await f.view();
+    assert.deepEqual(host.sent, [["4", "keep this draft"]]);
+  } finally {
+    await f.app.stop();
+  }
+});
+
+test("first prompt picks a model, later projects remember it, cancel preserves input", async () => {
+  const f = await fixture();
+  try {
+    assert.match(await f.submit("first prompt"), /选择模型/);
+    f.key("\x1b");
+    assert.match(await f.view(), /first prompt/);
+    assert.equal(f.host.sent.length, 0);
+    f.key("\r");
+    await f.view();
+    f.key("\r");
+    await f.view();
+    assert.deepEqual(f.host.sent, [["4", "first prompt"]]);
+    assert.ok(f.host.store.model);
+  } finally {
+    await f.app.stop();
+  }
+  const g = await fixture(new Fake(), "/other");
+  try {
+    await g.submit("next prompt");
+    assert.deepEqual(g.host.sent, [["4", "next prompt"]]);
+  } finally {
+    await g.app.stop();
+  }
+});
+test("text drafts, history, pins and favorites survive restart and are server specific", async () => {
+  const cwd = "~/BetterPaseo/PaseoTUI",
+    f = await fixture(new Fake(), cwd);
+  try {
+    await f.submit("/pin");
+    await f.submit("/favorite");
+    await f.submit("history entry");
+    f.paste("unsent");
+    await f.view();
+  } finally {
+    await f.app.stop();
+  }
+  const g = await fixture(new Fake(), cwd);
+  try {
+    assert.match(await g.view(), /unsent/);
+    assert.ok(g.host.store.read("agent:1").history.includes("history entry"));
+    assert.deepEqual(g.host.store.ids("pinned"), ["1"]);
+    assert.deepEqual(g.host.store.ids("favorites"), ["1"]);
+    assert.equal(new SessionStore("other").read("agent:1").text, "");
+  } finally {
+    await g.app.stop();
+  }
+});
+test("archive, restore and fork operate on selected identities", async () => {
+  const f = await fixture(new Fake(), "~/BetterPaseo/PaseoTUI");
+  try {
+    await f.submit("/archive");
+    f.key("\x1b[B");
+    f.key("\r");
+    await f.view();
+    assert.equal((await f.host.archived()).length, 1);
+    await f.submit("/restore 1");
+    assert.equal((await f.host.archived()).length, 0);
+    await f.submit("/fork new direction");
+    f.key("\x1b[B");
+    f.key("\r");
+    await f.view();
+    assert.deepEqual(f.host.sent, [["4", "new direction"]]);
+  } finally {
+    await f.app.stop();
+  }
+});
+test("saved hosts select direct and pairing routes without printing credentials", async () => {
+  const uri =
+    "relay://127.0.0.1:12345/demo?key=" +
+    encodeURIComponent(Buffer.alloc(32, 7).toString("base64"));
+  const pair = "https://app.paseo.sh/#connect=" + encodeURIComponent(uri);
+  process.env.PTUI_LAB_SECRET = "example-host-password";
+  await hostCommand([
+    "add",
+    "home",
+    "localhost:6767",
+    "--password-env",
+    "PTUI_LAB_SECRET",
+  ]);
+  await hostCommand(["add", "away", pair, "--cwd", "/srv/app"]);
+  await hostCommand(["use", "away"]);
+  assert.equal(target().cwd, "/srv/app");
+  assert.equal(local(target().connection), false);
+  assert.equal(parseHostTarget(target().connection).kind, "socket");
+  assert.equal(target("home").password, "example-host-password");
+  assert.equal(target(undefined, "localhost:123").connection, "localhost:123");
+  assert.doesNotMatch(
+    await hostCommand(["list"]),
+    /key|connect|example-host-password/i,
+  );
+  await assert.rejects(
+    hostCommand(["add", "other", uri + "&password=hidden"]),
+    /from-env/,
+  );
+  assert.doesNotMatch(
+    readFileSync(join(process.env.PASEO_TUI_HOME!, "hosts.json"), "utf8"),
+    /example-host-password|hidden/,
+  );
+  await hostCommand(["remove", "away"]);
+  assert.equal(target().name, undefined);
+  await assert.rejects(hostCommand(["use", "missing"]));
+});
+test("a verified prompt only returns output from the matching turn", () => {
+  const entries = [
+    {
+      seqStart: 1,
+      turnId: "a",
+      item: { type: "user_message", messageId: "mine" },
+    },
+    {
+      seqStart: 2,
+      turnId: "a",
+      item: { type: "assistant_message", text: "correct" },
+    },
+    {
+      seqStart: 3,
+      turnId: "b",
+      item: { type: "assistant_message", text: "foreign" },
+    },
+  ];
+  const page = { entries } as unknown as Parameters<typeof ownReply>[0];
+  assert.equal(ownReply(page, "mine"), "correct");
+  assert.throws(() => ownReply(page, "absent"));
+});
+test("review opens the host diff and only counts successful write tools", async () => {
+  const f = await fixture(new Fake(), "~/BetterPaseo/PaseoTUI");
+  try {
+    assert.match(await f.submit("/review"), /README.md/);
+    f.key("\x1b");
+    assert.match(await f.submit("/git"), /README.md/);
+    f.key("\x1b");
+    assert.match(await f.submit("/cd"), /使用此目录/);
+  } finally {
+    await f.app.stop();
+  }
+  assert.deepEqual(
+    changedPaths(
+      ["completed", "failed"].map((status) => ({
+        tool: { status, detail: { type: "edit", filePath: status } },
+      })) as unknown as Line[],
+    ),
+    ["completed"],
+  );
+  assert.match(
+    diffLines({
+      path: "image.png",
+      status: "binary",
+      hunks: [],
+      additions: 0,
+      deletions: 0,
+      isNew: true,
+      isDeleted: false,
+    }).join(""),
+    /二进制|Binary/,
+  );
+});
+
+test("local --cwd . and positional . agree, remote paths follow the selected host", async () => {
+  const here = target(undefined, "127.0.0.1:6767");
+  for (const args of [
+    ["--cwd", ".", "-c"],
+    [".", "-c"],
+  ])
+    assert.equal(workingDirectory(here, parseCli(args).pathArg), process.cwd());
+  const away = target(undefined, "ws://lab.example.com/ws");
+  assert.equal(workingDirectory(away), "~");
+  assert.equal(
+    workingDirectory({ ...away, cwd: "/srv/project" }, "."),
+    "/srv/project",
+  );
+  assert.equal(
+    workingDirectory({ ...away, cwd: "/srv/project" }, "../repo"),
+    "/srv/repo",
+  );
+  assert.equal(
+    workingDirectory({ ...away, cwd: "D:\\project" }, "sub"),
+    "D:\\project\\sub",
+  );
+  assert.equal(workingDirectory(away, "/srv/app"), "/srv/app");
+  assert.throws(() => parseCli(["--host", "home", "--url", "localhost:6767"]));
+  assert.throws(() => parseCli(["--host", "home", "--demo"]));
+});
+
+test("switching via the TUI resolves an alias without changing the CLI default", async () => {
+  await hostCommand(["add", "primary", "localhost:6767"]);
+  await hostCommand(["add", "secondary", "example.com:6767"]);
+  await hostCommand(["use", "primary"]);
+  const seen: string[] = [];
+  const f = await fixture(undefined, undefined, async (route, current) => {
+    if (current()) seen.push(route.name!);
+  });
+  try {
+    assert.match(await f.submit("/host"), /secondary/);
+    f.key("\x1b");
+    await f.view();
+    await f.submit("/host secondary");
+    assert.deepEqual(seen, ["secondary"]);
+    assert.equal(target().name, "primary");
+  } finally {
+    await f.app.stop();
+  }
+});
+
+test("history opt-out skips both reading and writing text while preserving preferences", () => {
+  const store = new SessionStore("lab");
+  store.write("alpha", "first", ["!secret", "hello"]);
+  process.env.PASEO_TUI_NO_HISTORY = "1";
+  store.write("alpha", "next", ["entry"]);
+  assert.deepEqual(store.read("alpha"), { text: "", history: [] });
+  store.remember("provider/model");
+  delete process.env.PASEO_TUI_NO_HISTORY;
+  assert.equal(store.model, "provider/model");
+  assert.deepEqual(store.read("alpha"), { text: "first", history: ["hello"] });
+});
+test("credentials referenced by environment name are read at connection time", async () => {
+  process.env.PTUI_TEST_ROUTE = "ws://example.com/ws?password=sensitive";
+  await hostCommand(["add", "env", "--from-env", "PTUI_TEST_ROUTE"]);
+  assert.doesNotMatch(
+    readFileSync(join(process.env.PASEO_TUI_HOME!, "hosts.json"), "utf8"),
+    /sensitive/,
+  );
+  assert.equal(target("env").connection, process.env.PTUI_TEST_ROUTE);
+  delete process.env.PTUI_TEST_ROUTE;
+  assert.throws(() => target("env"), /Missing environment variable/);
+});
