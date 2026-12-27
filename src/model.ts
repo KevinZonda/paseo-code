@@ -48,6 +48,7 @@ export interface Host {
     images: Photo[],
     mode: Behavior,
   ): Promise<void>;
+  run(id: string, text: string): Promise<string>;
   create(provider: string, cwd: string): Promise<string>;
   answer(id: string, requestId: string, allow: boolean): Promise<void>;
   close(): Promise<void>;

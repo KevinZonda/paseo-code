@@ -153,26 +153,26 @@ export class PaseoHost implements Host {
       const removed = new Set<string>();
       tombstones = removed;
       for (const { agent } of page.entries) catalog.set(agent.id, agent);
-      emit();
-      try {
-        while (page.pageInfo.hasMore && page.pageInfo.nextCursor) {
-          page = await this.client.agents.list({
-            page: { limit: 200, cursor: page.pageInfo.nextCursor },
-          });
-          if (gen !== generation || this.stopped) return;
-          for (const { agent } of page.entries)
-            if (!catalog.has(agent.id) && !removed.has(agent.id))
-              catalog.set(agent.id, agent);
-          emit();
-        }
-      } catch (e) {
-        if (!this.stopped) error(e);
+      while (page.pageInfo.hasMore && page.pageInfo.nextCursor) {
+        page = await this.client.agents.list({
+          page: { limit: 200, cursor: page.pageInfo.nextCursor },
+        });
+        if (gen !== generation || this.stopped) return;
+        for (const { agent } of page.entries)
+          if (!catalog.has(agent.id) && !removed.has(agent.id))
+            catalog.set(agent.id, agent);
       }
+      emit();
     };
     let tombstones = new Set<string>();
+    let initialSnapshot: Promise<void> | undefined;
     // subscribe immediately delivers the initial snapshot and buffered updates.
     this.unsubscribe = first.subscription.subscribe({
-      snapshot: (page) => void snapshot(page),
+      snapshot: (page) => {
+        const loaded = snapshot(page);
+        if (!initialSnapshot) initialSnapshot = loaded;
+        else void loaded.catch(error);
+      },
       update: (message) => {
         if (message.type !== "agent_update") return;
         const update = message.payload;
@@ -188,6 +188,8 @@ export class PaseoHost implements Host {
       },
       error,
     });
+    // ID prefixes and the most recent directory match require all pages.
+    await initialSnapshot;
   }
   watchQueue(
     id: string,
@@ -218,6 +220,19 @@ export class PaseoHost implements Host {
       activeTurnBehavior: mode,
       ...(images.length ? { images } : {}),
     });
+  }
+  async run(id: string, text: string) {
+    const result = await this.client.agents
+      .ref(id)
+      .run(text, { activeTurnBehavior: "queue" });
+    if (result.status === "permission")
+      throw Error("Approval required. Open ptui -S " + id);
+    if (result.status === "timeout")
+      throw Error("Timed out. Check ptui -S " + id);
+    if (result.status === "error")
+      throw Error(result.error || "Agent failed: " + id);
+    if (!result.lastMessage) throw Error("No reply from session " + id);
+    return result.lastMessage;
   }
   async create(provider: string, cwd: string) {
     const agent = await this.client.agents.create({

@@ -8,6 +8,7 @@ import {
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
+import { findSession, type Launch } from "./cli.ts";
 import { clipboard } from "./clipboard.ts";
 import {
   errorText,
@@ -94,6 +95,7 @@ export class App {
     private host: Host,
     private exit: () => void,
     private clipIO = clipboard,
+    private launch?: Launch,
   ) {
     setLocale("zh");
     let warning: unknown;
@@ -139,6 +141,7 @@ export class App {
     });
     side.handleMouse = (event) => {
       if (
+        this.ready &&
         !this.panel &&
         event.type === "click" &&
         event.button === "left" &&
@@ -457,7 +460,11 @@ export class App {
     this.rows = waiting(
       id
         ? "正在载入时间线…"
-        : "没有可用的会话。输入 /new provider/model 目录 新建。",
+        : this.launch
+          ? "工作目录 " +
+            flat(this.launch.cwd) +
+            " · 输入 /new provider/model 新建会话，或按 F3 选择会话。"
+          : "没有可用的会话。输入 /new provider/model 目录 新建。",
     );
     this.showPanel();
     this.display();
@@ -512,6 +519,7 @@ export class App {
       this.quit();
       return true;
     }
+    if (!this.ready) return true;
     this.quitArmed = false;
     if (this.panel) {
       if (matchesKey(data, "escape")) {
@@ -724,7 +732,7 @@ export class App {
       }
       if (cmd === "/new") {
         const [provider, ...path] = args;
-        const cwd = path.join(" ") || this.active?.cwd;
+        const cwd = path.join(" ") || this.active?.cwd || this.launch?.cwd;
         if (!cwd || !provider?.match(/^[^/]+\/.+$/))
           throw Error("用法 /new provider/model 主机上的工作目录");
         d.busy = true;
@@ -806,14 +814,23 @@ export class App {
         groups.get(a.cwd)!.push(a);
       }
       this.agents = [...groups.values()].flat();
+      if (!this.ready) return;
       if (this.preferred && this.agents.some((a) => a.id === this.preferred)) {
         this.select(this.preferred);
-        this.preferred = undefined;
-      } else if (!this.ready || !this.active)
-        this.select(this.agents[0]?.id ?? "", !this.ready);
-      this.ready = true;
+      } else if (this.id && !this.active) this.select("");
       this.display();
     }, this.error);
+    if (this.stopped) return;
+    const launch = this.launch;
+    const id = launch?.model
+      ? await this.host.create(launch.model, launch.cwd)
+      : (launch ? findSession(this.agents, launch) : this.agents[0])?.id;
+    if (this.stopped) return;
+    this.ready = true;
+    // The create response and the catalog update may arrive in either order.
+    if (id && !this.agents.some((a) => a.id === id)) this.preferred = id;
+    else this.select(id ?? "", true);
+    if (launch?.session === "") this.sessions();
   }
   async stop() {
     if (this.stopped) return;

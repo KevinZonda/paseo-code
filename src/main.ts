@@ -1,51 +1,59 @@
-import { parseArgs } from "node:util";
+import pkg from "../package.json" with { type: "json" };
+import { help, parseCli, readPrompt, runPrompt } from "./cli.ts";
 import { ProcessTerminal } from "@moonshot-ai/pi-tui";
 import { App } from "./app.ts";
-import { DemoHost } from "./demo.ts";
+import { DemoHost, demoCwd } from "./demo.ts";
 import { PaseoHost } from "./paseo.ts";
-import { errorText } from "./model.ts";
-import { flat } from "./view.ts";
+import { errorText, type Agent } from "./model.ts";
+import { flat, safe } from "./view.ts";
 
 async function main() {
-  const { values } = parseArgs({
-    options: {
-      url: { type: "string" },
-      demo: { type: "boolean" },
-      check: { type: "boolean" },
-      help: { type: "boolean", short: "h" },
-    },
-  });
-  if (values.help) {
-    console.log(
-      "paseo-tui [--url ws://127.0.0.1:6767/ws] [--check] [--demo]\nPASEO_URL 设置主机，PASEO_PASSWORD 提供密码。F1 查看快捷键。",
-    );
-    return;
-  }
+  const values = parseCli(process.argv.slice(2));
+  if (values.help) return console.log(help);
+  if (values.version) return console.log(pkg.version);
+  const launch = {
+    cwd: values.cwd ?? (values.demo ? demoCwd : process.cwd()),
+    model: values.model,
+    session: values.session,
+    continue: values.continue,
+  };
+  const prompt = await readPrompt(values);
   const url = values.url || process.env.PASEO_URL || "ws://127.0.0.1:6767/ws";
   if (!values.demo && !/^wss?:$/.test(new URL(url).protocol))
     throw Error("请提供 ws:// 或 wss:// 地址");
   const host = values.demo
     ? new DemoHost()
     : new PaseoHost(url, process.env.PASEO_PASSWORD);
-  if (values.check) {
+  if (values.check || prompt !== undefined) {
     try {
-      let count = 0;
+      let catalog: Agent[] = [];
       await host.connect(
         (agents) => {
-          count = agents.length;
+          catalog = agents;
         },
         (e) => console.error(flat(errorText(e))),
       );
-      console.log(
-        "Paseo · " + host.state() + " · " + count + " 个会话（首屏）",
-      );
+      if (prompt === undefined) {
+        console.log(
+          "Paseo · " + host.state() + " · " + catalog.length + " 个会话",
+        );
+      } else {
+        const answer = await runPrompt(
+          host,
+          catalog,
+          launch,
+          prompt,
+          process.env.PASEO_MODEL,
+        );
+        console.log(safe(answer));
+      }
     } finally {
       await host.close();
     }
     return;
   }
   if (!process.stdin.isTTY || !process.stdout.isTTY)
-    throw Error("需要交互终端，可用 --check 检测连接");
+    throw Error("需要交互终端，可用 -p 发送消息或 --check 检测连接");
   let closing = false;
   const finish = async (e?: unknown) => {
     if (closing) return;
@@ -64,7 +72,13 @@ async function main() {
     }
     if (e) console.error(flat(errorText(e)));
   };
-  const app = new App(new ProcessTerminal(), host, () => void finish());
+  const app = new App(
+    new ProcessTerminal(),
+    host,
+    () => void finish(),
+    undefined,
+    launch,
+  );
   process.once("SIGINT", () => void finish());
   process.once("SIGTERM", () => void finish());
   process.once("uncaughtException", (e) => void finish(e));

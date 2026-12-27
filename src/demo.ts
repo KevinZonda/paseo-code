@@ -1,5 +1,7 @@
 import type { Agent, Host, Line, Listener, Photo, Behavior } from "./model.ts";
 
+export const demoCwd = "~/BetterPaseo/PaseoTUI";
+
 export class DemoHost implements Host {
   private list: Listener = () => {};
   private watchers = new Map<string, (rows: Line[]) => void>();
@@ -21,14 +23,10 @@ export class DemoHost implements Host {
     return id;
   }
   constructor() {
-    const first = this.add(
-      "终端输入与剪贴板",
-      "~/BetterPaseo/PaseoTUI",
-      "codex",
-      "gpt-5.5",
-    );
-    this.add("工作区与会话切换", "~/BetterPaseo/PaseoTUI", "claude", "sonnet");
+    const first = this.add("终端输入与剪贴板", demoCwd, "codex", "gpt-5.5");
+    this.add("工作区与会话切换", demoCwd, "claude", "sonnet");
     this.add("离线草稿", "~/BetterPaseo/Native", "codex", "gpt-5.5");
+    this.agents[0].updatedAt = new Date().toISOString();
     this.agents[1].pendingPermissions = [
       {
         id: "demo",
@@ -98,8 +96,13 @@ export class DemoHost implements Host {
     );
     this.watchers.get(id)?.([...rows]);
   }
+  async run(id: string, text: string) {
+    await this.send(id, text, [], "queue");
+    return this.history.get(id)!.at(-1)!.text;
+  }
   async create(provider: string, cwd: string) {
-    const id = this.add("新会话", cwd, provider, "demo");
+    const [name, ...model] = provider.split("/");
+    const id = this.add("新会话", cwd, name, model.join("/"));
     this.list([...this.agents]);
     return id;
   }

@@ -41,20 +41,26 @@ class Fake extends DemoHost {
     await super.send(id, text, images, mode);
   }
 }
-async function fixture() {
+async function fixture(launch?: import("../src/cli.ts").Launch) {
   const term = new VirtualTerminal(106, 32, { matchVisibleWidth: true }),
     host = new Fake();
   const copied: string[] = [];
-  const app = new App(term, host, () => {}, {
-    copy: async (text) => {
-      copied.push(text);
-      return "已复制";
+  const app = new App(
+    term,
+    host,
+    () => {},
+    {
+      copy: async (text) => {
+        copied.push(text);
+        return "已复制";
+      },
+      image: async () => ({
+        data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+        mimeType: "image/png",
+      }),
     },
-    image: async () => ({
-      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
-      mimeType: "image/png",
-    }),
-  });
+    launch,
+  );
   await app.start();
   const key = (k: string) => term.sendInput(k);
   const paste = (s: string) => key("\x1b[200~" + s + "\x1b[201~");
@@ -458,6 +464,41 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
     const screen = (await term.flushAndGetViewport()).join("\n");
     assert.match(screen, /运行中/);
     assert.match(screen, /25%/);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("startup session picker and CLI model selection work in the terminal", async () => {
+  const picker = await fixture({ cwd: "/unknown", session: "" });
+  try {
+    assert.match(await picker.view(), /离线草稿/);
+    picker.key("\x1b");
+    assert.match(await picker.view(), /\/unknown/);
+    picker.paste("/new codex/gpt-5.5");
+    picker.key("\r");
+    assert.match(await picker.view(), /新会话/);
+  } finally {
+    await picker.app.stop();
+  }
+  const fresh = await fixture({ cwd: "/project", model: "codex/gpt-5.5" });
+  try {
+    assert.match(await fresh.view(), /新会话/);
+    fresh.paste("hello");
+    fresh.key("\r");
+    await fresh.view();
+    assert.equal(fresh.host.sent[0]?.id, "4");
+  } finally {
+    await fresh.app.stop();
+  }
+});
+test("explicit session ID overrides the directory at startup", async () => {
+  const { app, view } = await fixture({
+    cwd: "~/BetterPaseo/PaseoTUI",
+    session: "3",
+  });
+  try {
+    assert.match(await view(), /离线草稿/);
   } finally {
     await app.stop();
   }

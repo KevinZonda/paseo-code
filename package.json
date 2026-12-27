@@ -1,16 +1,19 @@
 {
   "name": "paseo-tui",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "license": "GPL-3.0-only",
   "private": true,
   "type": "module",
   "bin": {
-    "paseo-tui": "dist/paseo-tui.mjs"
+    "paseo-tui": "dist/paseo-tui.mjs",
+    "ptui": "dist/paseo-tui.mjs"
   },
+  "files": ["dist", "README.zh-CN.md", "docs/screenshots"],
   "engines": {
     "node": ">=22.19"
   },
   "scripts": {
+    "prepare": "npm run build",
     "build": "node scripts/build.mjs",
     "start": "node dist/paseo-tui.mjs",
     "dev": "tsx src/main.ts",

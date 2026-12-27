@@ -8,16 +8,19 @@ A terminal client for [Paseo](https://github.com/getpaseo/paseo). Switch between
 
 *Paseo TUI running with offline sample data. The interface is currently in Simplified Chinese. You can write prompts in any language your agent supports.*
 
-## Try it offline
+## Install and try it offline
 
-You'll need **Node.js 22.19 or later**, npm, and an interactive terminal. The demo runs entirely in memory. You can try it without a Paseo host or an API key.
+You'll need **Node.js 22.19 or later**, npm, Git, and an interactive terminal. The demo runs entirely in memory. You can try it without a Paseo host or an API key.
 
 ```sh
-git clone https://github.com/KevinZonda/paseo-tui.git
-cd paseo-tui
-npm ci
-npm run build
-npm start -- --demo
+npm install -g github:KevinZonda/paseo-tui
+ptui --demo
+```
+
+The installer builds both `ptui` and `paseo-tui`. If npm reports `EALLOWGIT`, allow the Git dependency for this install only.
+
+```sh
+npm install -g --allow-git=root github:KevinZonda/paseo-tui
 ```
 
 Try typing half a message. Press **Tab** to visit the next session, then **Shift+Tab** to come back. Your draft, cursor position, and attached images stay with that session until you quit. Press **Ctrl+O** to see what the agent read or changed.
@@ -34,19 +37,45 @@ Try typing half a message. Press **Tab** to visit the next session, then **Shift
 Start the [Paseo daemon](https://github.com/getpaseo/paseo) on the machine where your agents run. Paseo TUI uses the providers, models, and working directories on that host. The default endpoint is `ws://127.0.0.1:6767/ws`.
 
 ```sh
-npm start -- --check
-npm start
+ptui --check
+ptui
 ```
 
-The first command prints the connection status and the number of sessions on the first page, then exits. The second opens the interface. On Windows, you can also run `.\paseo-tui.cmd` after building.
+The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, use `/new provider/model` to create one there or press **F3** to choose another session.
 
 For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_PASSWORD` if the host requires a password.
 
 ```sh
-npm start -- --url wss://paseo.example.com/ws
+ptui --url wss://paseo.example.com/ws --cwd /srv/project
 ```
 
 To attach screenshots from your desktop, run the TUI locally and connect to the remote host. A TUI running inside an SSH session can't read your desktop clipboard.
+
+## Command line
+
+| Command | What it does |
+| --- | --- |
+| `ptui -c` | Continue the latest session in this directory. Exit with an error if none exists. |
+| `ptui -S` | Open the session picker. |
+| `ptui -S abc123` | Open an exact session ID or unique prefix across projects. |
+| `ptui -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |
+| `ptui --cwd /srv/project` | Use a working directory on the host. |
+| `ptui -h` / `ptui -V` | Print help or the installed version. |
+
+The long forms are `--continue`, `--session`, `--model` and `--prompt`. `-r` / `--resume` works like `-S`. Choose one of `-c`, `-S` and `-m`.
+
+### Run one prompt
+
+```sh
+ptui -m codex/gpt-5.5 -p "Explain this project"
+ptui -c -p "Which test should I run first?"
+git diff | ptui -p --stdin
+ptui -p --file prompt.txt
+```
+
+Supply the prompt as text, piped input or a local UTF-8 file. By default, `-p` creates a new session. It uses `-m`, then `PASEO_MODEL`, then the latest session's model in this directory. Set a model explicitly on the first run in a new directory. To send to an existing session, add `-c` or `-S <id>`.
+
+Only the reply goes to stdout. Errors go to stderr with a nonzero exit code. Busy sessions and pending approvals require interactive attention. The CLI never approves a request automatically.
 
 ## Keyboard and commands
 
@@ -88,6 +117,17 @@ Save this Kimi-compatible theme as `~/.paseo-tui/themes/lake.json` and run `/the
 
 <details>
 <summary>Development and upstream code</summary>
+
+For a local checkout, run the following commands. The final step makes both commands available on your PATH and is optional. Run `npm run build` after editing the source.
+
+```sh
+git clone https://github.com/KevinZonda/paseo-tui.git
+cd paseo-tui
+npm ci
+npm run build
+npm start -- --demo
+npm link
+```
 
 The [Paseo adapter](src/paseo.ts) uses the SDK to handle sessions, timeline updates, queues, and approvals. [Kimi Code](https://github.com/MoonshotAI/kimi-code/tree/b506685ad271c87f06a9d42edb4d901675ee0e8b) supplies the terminal UI, editor, themes, and clipboard support. No Kimi account is required.
 
