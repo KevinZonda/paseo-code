@@ -19,6 +19,9 @@ const files = [
   "LICENSE",
   "packages/pi-tui",
   ...[
+    "tui-state.ts",
+    "tui-renderer.ts",
+    "easter-eggs/dance.ts",
     "commands/skills.ts",
     "commands/types.ts",
     "commands/parse.ts",
@@ -32,6 +35,8 @@ const files = [
     "i18n.ts",
     "reverse-rpc/types.ts",
   ].map((p) => "apps/kimi-code/src/tui/" + p),
+  "apps/kimi-code/src/utils/git/git-status.ts",
+  "apps/kimi-code/src/utils/open-url.ts",
   "apps/kimi-code/src/utils/terminal-hyperlink.ts",
   "apps/kimi-code/src/utils/experimental-features.ts",
   "apps/kimi-code/src/early-input/slot.ts",
