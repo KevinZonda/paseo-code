@@ -56,6 +56,15 @@ test("optional session and prompt values preserve the next option", () => {
   );
   assert.equal(parseCli(["--prompt=-example"]).prompt, "-example");
   assert.equal(parseCli(["--model", "codex/gpt-5.5"]).model, "codex/gpt-5.5");
+  assert.equal(parseCli(["-w", "-p", "hi"]).worktree, "");
+  const tree = parseCli(["--worktree", "my-fix", "--worktree-base", "main"]);
+  assert.equal(tree.worktree, "my-fix");
+  assert.equal(tree.worktreeBase, "main");
+  assert.equal(parseCli(["-p", "hi"]).outputFormat, "text");
+  assert.equal(
+    parseCli(["--output-format=stream-json", "-p", "--stdin"]).outputFormat,
+    "stream-json",
+  );
 });
 
 test("reject conflicting or incomplete commands before connecting", async () => {
@@ -74,6 +83,12 @@ test("reject conflicting or incomplete commands before connecting", async () => 
     ["-p", "hi", "-p", "bye"],
     ["--prompt", "--stdin", "--file", "x"],
     ["--cwd", ""],
+    ["--output-format", "text"],
+    ["-p", "hi", "--output-format", "json"],
+    ["--check", "-w"],
+    ["--worktree-base", "main"],
+    ["--worktree", "feature", "-c"],
+    ["-w", "-S", "abc"],
     [" "],
     [".", ".."],
     ["./project", "--cwd", "/srv/project"],
@@ -157,6 +172,28 @@ test("one-shot prompts create by default and reuse only on request", async () =>
   assert.deepEqual(calls, []);
 });
 
+test("one-shot worktrees inherit the source model and run in the new checkout", async () => {
+  const calls: string[][] = [];
+  const host = {
+    state: () => "demo",
+    async create(model: string, cwd: string) {
+      calls.push([model, cwd]);
+      return "fresh";
+    },
+    async run(id: string, prompt: string) {
+      calls.push([id, prompt]);
+      return "ok";
+    },
+  };
+  const launch = { cwd: "/repo", worktree: "my-fix", worktreeBase: "main" };
+  await assert.rejects(runPrompt(host, [], launch, "hi"), /PASEO_MODEL/);
+  await runPrompt(host, agents, launch, "hi");
+  assert.deepEqual(calls, [
+    ["codex/gpt-5.5", "/repo-my-fix"],
+    ["fresh", "hi"],
+  ]);
+});
+
 function cli(args: string[], input = "") {
   return spawnSync(
     process.execPath,
@@ -175,11 +212,25 @@ test("CLI keeps stdout clean for scripts and reports failures on stderr", () => 
   const piped = cli([".", "-c", "-p", "--stdin"], "你\n好");
   assert.equal(piped.status, 0, piped.stderr);
   assert.match(piped.stdout.trim(), /^演示已收到 3 个字符.*进程中。$/);
-  const file = cli(["-p", "--file", "package.json"]);
+  const file = cli(["-p", "--file", "package.json", "--output-format", "text"]);
   assert.equal(file.status, 0, file.stderr);
   assert.match(file.stdout, /演示已收到/);
   const pending = cli(["-S", "2", "-p", "hi"]);
   assert.equal(pending.status, 1);
   assert.equal(pending.stdout, "");
   assert.match(pending.stderr, /approval/);
+});
+
+test("stream-json CLI emits JSON records only, including the resume hint", () => {
+  const result = cli(["-c", "-p", "hello", "--output-format", "stream-json"]);
+  assert.equal(result.status, 0, result.stderr);
+  const records = result.stdout
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
+  assert.equal(records.length, 2);
+  assert.equal(records[0].role, "assistant");
+  assert.match(records[0].content, /演示已收到/);
+  assert.equal(records[1].type, "session.resume_hint");
+  assert.equal(records[1].session_id, "1");
 });

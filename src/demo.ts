@@ -72,6 +72,8 @@ export class DemoHost implements Host {
   }
   watch(id: string, receive: (rows: Line[]) => void) {
     this.watchers.set(id, receive);
+    for (const row of this.history.get(id)!)
+      if (row.role === "user") row.messageId ??= crypto.randomUUID();
     receive([...this.history.get(id)!]);
     return () => {
       this.watchers.delete(id);
@@ -82,6 +84,7 @@ export class DemoHost implements Host {
     rows.push(
       {
         role: "user",
+        messageId: crypto.randomUUID(),
         text: text + (images.length ? "  [" + images.length + " 张图片]" : ""),
       },
       {
@@ -100,13 +103,27 @@ export class DemoHost implements Host {
     await this.send(id, text, [], "queue");
     return this.history.get(id)!.at(-1)!.text;
   }
+  async rewind(id: string, messageId: string) {
+    const rows = this.history.get(id)!;
+    const index = rows.findIndex(
+      (row) => row.role === "user" && row.messageId === messageId,
+    );
+    if (index < 0) throw Error("Unknown message");
+    rows.splice(index);
+    this.watchers.get(id)?.([...rows]);
+  }
   async create(provider: string, cwd: string) {
     const [name, ...model] = provider.split("/");
     const id = this.add("新会话", cwd, name, model.join("/"));
     this.list([...this.agents]);
     return id;
   }
-  async answer(id: string, requestId: string, allow: boolean) {
+  async answer(
+    id: string,
+    requestId: string,
+    response: Parameters<Host["answer"]>[2],
+  ) {
+    const allow = response.behavior === "allow";
     const agent = this.agents.find((a) => a.id === id)!;
     agent.pendingPermissions = agent.pendingPermissions.filter(
       (p) => p.id !== requestId,

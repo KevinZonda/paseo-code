@@ -3,6 +3,8 @@ import { posix, resolve, win32 } from "node:path";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import type { Agent, Host } from "./model.ts";
+import { streamPrompt, type StreamEvent } from "./stream.ts";
+import { createWorktree, validateWorktree } from "./worktree.ts";
 
 export const help = `Usage: ptui [directory] [options]    (also: paseo-tui)
 
@@ -12,10 +14,13 @@ export const help = `Usage: ptui [directory] [options]    (also: paseo-tui)
   -S, --session [id]   Pick a session or open an ID / unique prefix
   -r, --resume [id]    Alias for --session
   -m, --model <name>   Start a new session with provider/model
+  -w, --worktree [name]  Create a Git worktree on the host
+      --worktree-base <ref>  Use a starting ref with -w
       --cwd <path>     Use a host path as-is instead of a local directory
   -p, --prompt [text]  Run once and print the answer
       --stdin          Read the prompt from stdin with -p
       --file <path>    Read the prompt from a local UTF-8 file with -p
+      --output-format <format>  Print text (default) or stream-json with -p
       --url <url>      Paseo WebSocket URL (default: ws://127.0.0.1:6767/ws)
       --check          Check connectivity and count sessions
       --demo           Use an in-memory host
@@ -29,6 +34,7 @@ Set PASEO_URL and PASEO_PASSWORD to connect to a remote host.
 
   ptui . -c
   ptui ./project -m codex/gpt-5.5
+  ptui -p "Review this project" --output-format stream-json
   ptui -c -p "Summarize our progress"
   git diff | ptui -p --stdin`;
 
@@ -37,6 +43,8 @@ export interface Launch {
   session?: string;
   continue?: boolean;
   model?: string;
+  worktree?: string;
+  worktreeBase?: string;
 }
 
 function validModel(model: string) {
@@ -55,6 +63,7 @@ export function parseCli(argv: string[]) {
     if (["-S", "--session", "-r", "--resume"].includes(arg))
       return "--session=";
     if (arg === "-p" || arg === "--prompt") return "--prompt=";
+    if (arg === "-w" || arg === "--worktree") return "--worktree=";
     return arg;
   });
   const {
@@ -76,9 +85,12 @@ export function parseCli(argv: string[]) {
       session: { type: "string", short: "S" },
       resume: { type: "string", short: "r" },
       model: { type: "string", short: "m" },
+      worktree: { type: "string", short: "w" },
+      "worktree-base": { type: "string" },
       prompt: { type: "string", short: "p" },
       stdin: { type: "boolean" },
       file: { type: "string" },
+      "output-format": { type: "string" },
     },
   });
   const seen = new Set<string>();
@@ -95,8 +107,22 @@ export function parseCli(argv: string[]) {
     v.model !== undefined,
   ].filter(Boolean);
   if (modes.length > 1) throw Error("Choose only one of -S/-r, -c or -m");
-  if (v.check && (modes.length || v.prompt !== undefined))
+  if (
+    v.check &&
+    (modes.length || v.prompt !== undefined || v.worktree !== undefined)
+  )
     throw Error("--check cannot start or resume a session or run a prompt");
+  const worktreeBase = v["worktree-base"];
+  if (v.worktree !== undefined) {
+    if (session !== undefined || v.continue)
+      throw Error("--worktree cannot be combined with -S/-r or -c");
+    validateWorktree(v.worktree || undefined, worktreeBase);
+  } else if (worktreeBase !== undefined) {
+    throw Error("--worktree-base requires --worktree");
+  }
+  const outputFormat = v["output-format"] ?? "text";
+  if (outputFormat !== "text" && outputFormat !== "stream-json")
+    throw Error("Expected --output-format text or stream-json");
   if (v.model !== undefined) validModel(v.model);
   const [path] = positionals;
   if (positionals.length > 1) throw Error("Expected at most one directory");
@@ -106,6 +132,8 @@ export function parseCli(argv: string[]) {
     throw Error("Expected a non-empty directory");
   const cwd = path === undefined ? v.cwd : resolve(path);
   if (v.prompt === undefined) {
+    if (v["output-format"] !== undefined)
+      throw Error("--output-format requires -p");
     if (v.stdin || v.file !== undefined)
       throw Error("--stdin and --file require -p");
   } else {
@@ -118,7 +146,7 @@ export function parseCli(argv: string[]) {
         "Choose one prompt source: -p <text>, -p --stdin or -p --file <path>",
       );
   }
-  return { ...v, session, cwd };
+  return { ...v, session, cwd, worktreeBase, outputFormat } as const;
 }
 
 export async function readPrompt(options: ReturnType<typeof parseCli>) {
@@ -166,11 +194,13 @@ export function findSession(agents: Agent[], launch: Launch) {
 }
 
 export async function runPrompt(
-  host: Pick<Host, "create" | "run">,
+  host: Pick<Host, "create" | "run" | "sdk" | "daemon"> &
+    Partial<Pick<Host, "state">>,
   agents: Agent[],
   launch: Launch,
   prompt: string,
   defaultModel?: string,
+  emit?: (event: StreamEvent) => void,
 ) {
   const latest = findSession(agents, launch);
   let id: string;
@@ -184,7 +214,20 @@ export async function runPrompt(
       defaultModel ??
       (latest?.model ? latest.provider + "/" + latest.model : undefined);
     if (!model) throw Error("Specify -m provider/model or set PASEO_MODEL");
-    id = await host.create(validModel(model), launch.cwd);
+    validModel(model);
+    const cwd =
+      launch.worktree === undefined
+        ? launch.cwd
+        : await createWorktree(
+            host,
+            launch.cwd,
+            launch.worktree || undefined,
+            launch.worktreeBase,
+          );
+    id = await host.create(model, cwd);
   }
-  return host.run(id, prompt);
+  const run = () => host.run(id, prompt);
+  return emit
+    ? streamPrompt(id, host.sdk?.agents.ref(id).timeline, run, emit)
+    : run();
 }

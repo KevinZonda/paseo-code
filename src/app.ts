@@ -21,23 +21,29 @@ import {
 } from "./model.ts";
 import { flat, help, mint, name, row, sidebar } from "./view.ts";
 
-import { approvalDisplay, requestText } from "./approval.ts";
+import { approvalPanel, approvalKey, requestText } from "./approval.ts";
+import { type FeatureContext } from "./feature.ts";
+import { tr } from "./locale.ts";
+import { notifyChanges } from "./notifications.ts";
+import { models } from "./models.ts";
+import { history } from "./history.ts";
+import { tasks } from "./tasks.ts";
+import { editDraft, shell } from "./shell-actions.ts";
+import { worktree, createWorktree } from "./worktree.ts";
 import {
   setMarkdownAltScreenActive,
   setMarkdownRenderRequester,
 } from "#/tui/utils/markdown-options";
 import { Transcript } from "./transcript.ts";
 import { createShell, syncSession } from "./shell.ts";
-import { Prompt, configureEditor } from "./editor.ts";
+import { Prompt, commandName, configureEditor } from "./editor.ts";
 import {
   MoonLoader,
   ActivityPaneComponent,
   type Composer,
   type TUIState,
   setEditorSlot,
-  ApprovalPanelComponent,
   SessionPickerComponent,
-  setLocale,
   currentTheme,
   installTerminalThemeTracking,
   getBuiltInPalette,
@@ -50,13 +56,22 @@ import {
   type Preferences,
 } from "./preferences.ts";
 
+type Command = (ctx: FeatureContext, cmd: string, arg: string) => Promise<void>;
+const commands = new Map<string, Command>();
+for (const cmd of ["/model", "/effort", "/permission", "/plan", "/new"])
+  commands.set(cmd, models);
+for (const cmd of ["/search", "/undo", "/export"]) commands.set(cmd, history);
+for (const cmd of ["/tasks", "/queue", "/title", "/usage", "/status"])
+  commands.set(cmd, tasks);
+commands.set("/worktree", (ctx, _, arg) => worktree(ctx, arg));
+
 interface Draft {
   editor: Prompt;
   photos: { placeholder: string; id: number; image: Photo }[];
   busy: boolean;
 }
 
-const blank: Line[] = [{ role: "note", text: "尚无消息，输入内容开始对话。" }];
+const blank: Line[] = [];
 const waiting = (text: string): Line[] => [{ role: "note", text }];
 
 export class App {
@@ -78,9 +93,11 @@ export class App {
   private drafts = new Map<string, Draft>();
   private id = "";
   private preferred?: string;
-  private rows: Line[] = waiting("正在读取会话…");
+  private rows: Line[] = [];
   private notice = "";
-  private approval?: string;
+  private approval?: Agent["pendingPermissions"][number];
+  private operation = 0;
+  private stopping = new Set<string>();
   private showingHelp = false;
   private unsubscribe?: () => void;
   private stopped = false;
@@ -97,17 +114,21 @@ export class App {
     private clipIO = clipboard,
     private launch?: Launch,
   ) {
-    setLocale("zh");
     let warning: unknown;
     this.settings = readSettings((e) => {
       warning = e;
     });
     const shell = createShell(terminal, this.settings);
+    this.rows = waiting(tr("正在读取会话…", "Loading sessions…"));
     this.ui = shell.ui;
     this.state = shell.state;
     this.editor = shell.editor;
     this.transcript = new Transcript(this.ui, this.state);
-    configureEditor(this.editor);
+    this.transcript.onOlder = () => {
+      if (this.id && !this.stopped && !this.approval && !this.showingHelp)
+        void this.host.older?.(this.id).catch(this.error);
+    };
+    configureEditor(this.editor, this.host, this.active);
     this.state.notifyPanel.onReturnFocus = (key) => {
       this.ui.setFocus(this.editor);
       if (key && !this.key(key)) this.editor.typeKey(key);
@@ -200,15 +221,17 @@ export class App {
     const state = this.host.state();
     const status =
       state === "connected"
-        ? "已连接"
+        ? tr("已连接", "Connected")
         : state === "demo"
-          ? "离线演示"
+          ? tr("离线演示", "Demo")
           : flat(state);
     const parts = [status, a ? name(a) : "Paseo"];
 
     this.state.footer.setTransientHint(this.notice ? flat(this.notice) : null);
     this.state.footer.setWarningHint(
-      this.showingHelp ? "Esc 返回对话" : parts.join(" · "),
+      this.showingHelp
+        ? tr("Esc 返回对话", "Esc to return")
+        : parts.join(" · "),
     );
   }
   private refreshDock() {
@@ -221,13 +244,18 @@ export class App {
     } = this.state;
     const running = this.active?.status === "running";
     if (running && !this.loader) {
-      this.loader = new MoonLoader(this.ui, "moon", mint, "运行中");
+      this.loader = new MoonLoader(
+        this.ui,
+        "moon",
+        mint,
+        tr("运行中", "Running"),
+      );
       this.state.activitySpinner = { instance: this.loader, style: "moon" };
       activityContainer.addChild(
         new ActivityPaneComponent({
           mode: "waiting",
           spinner: this.loader,
-          tip: "/steer 追加消息",
+          tip: tr("/steer 追加消息", "/steer to follow up"),
         }),
       );
     } else if (!running && this.loader) {
@@ -255,7 +283,9 @@ export class App {
         agentId: this.id,
         agentName: "Paseo",
         time: Date.now(),
-        text: "Ctrl+G 审批 · " + flat(pending.title || pending.name),
+        text:
+          tr("Ctrl+G 审批 · ", "Ctrl+G Review · ") +
+          flat(pending.title || pending.name),
       });
       if (!notifyPanelContainer.children.length)
         notifyPanelContainer.addChild(notifyPanel);
@@ -280,10 +310,17 @@ export class App {
     }, 4500);
   };
   private error = (e: unknown) => this.notify(errorText(e));
+  private async disposePanel() {
+    if (
+      this.panel &&
+      "dispose" in this.panel &&
+      typeof this.panel.dispose === "function"
+    )
+      return this.panel.dispose();
+  }
   private showPanel(panel?: Component) {
-    if (this.panel instanceof SessionPickerComponent) this.panel.dispose();
-    if (!(panel instanceof ApprovalPanelComponent))
-      this.state.livePane.pendingApproval = null;
+    this.operation++;
+    if (this.panel !== panel) void this.disposePanel().catch(this.error);
     this.panel = panel;
     const view = panel ?? this.editor;
     setEditorSlot(this.state, view);
@@ -308,7 +345,7 @@ export class App {
         onSelect: ({ id }) => {
           this.showPanel();
           if (this.agents.some((a) => a.id === id)) this.select(id);
-          else this.notify("会话已关闭");
+          else this.notify(tr("会话已关闭", "Session closed"));
         },
         onCancel: () => this.showPanel(),
       }),
@@ -338,6 +375,7 @@ export class App {
       if (this.stopped) return;
       if (patch) saveSettings(next);
       const changed = this.settings.sidebar !== next.sidebar;
+      const relocalize = next.language !== this.settings.language;
       this.settings = next;
       if (changed) this.layoutSidebar();
       syncSession(this.state, this.active, next);
@@ -350,6 +388,10 @@ export class App {
         ...next,
         fullscreen: true,
       });
+      if (relocalize) {
+        configureEditor(this.editor, this.host, this.active);
+        this.display();
+      }
       this.redraw();
     } finally {
       this.saving = false;
@@ -368,56 +410,55 @@ export class App {
     this.display();
     this.ui.scrollToBottom();
   }
-  private answer(id: string, requestId: string, allow: boolean) {
-    const p = this.active?.pendingPermissions.find((p) => p.id === requestId);
+  private answer(
+    id: string,
+    request: NonNullable<App["approval"]>,
+    response: Parameters<Host["answer"]>[2],
+  ) {
     if (
-      !p ||
+      this.stopped ||
       this.id !== id ||
-      this.approval !== requestId ||
-      p.kind === "question" ||
-      p.actions?.length ||
+      this.approval !== request ||
       this.answering.has(id)
     )
       return;
+    const latest = this.active?.pendingPermissions.find(
+      (p) => p.id === request.id,
+    );
+    if (!latest || JSON.stringify(latest) !== JSON.stringify(request)) {
+      this.closeApproval();
+      this.notify(
+        tr(
+          "请求已变更，请重新查看",
+          "Request changed. Please review it again.",
+        ),
+      );
+      return;
+    }
     this.answering.add(id);
     this.closeApproval();
     void this.host
-      .answer(id, requestId, allow)
+      .answer(id, request.id, response)
       .then(() => {
-        if (this.id === id) this.notify("已提交审批结果");
+        if (this.id === id && !this.stopped)
+          this.notify(tr("已提交审批结果", "Response sent"));
       }, this.error)
       .finally(() => this.answering.delete(id));
   }
-  private openApproval(p: Agent["pendingPermissions"][number]) {
+  private openApproval(p: NonNullable<App["approval"]>) {
     const id = this.id;
-    this.approval = p.id;
+    this.approval = p;
     this.showingHelp = false;
-    const request: NonNullable<TUIState["livePane"]["pendingApproval"]> = {
-      data: {
-        id: p.id,
-        tool_call_id: p.id,
-        tool_name: flat(p.name),
-        action: flat(p.name),
-        description: "审批请求 · " + flat(p.title || p.name),
-        display: approvalDisplay(p),
-        choices: [
-          { label: "允许一次", response: "approved" },
-          { label: "拒绝", response: "rejected" },
-        ],
-      },
-    };
-    this.state.livePane.pendingApproval = request;
     this.showPanel(
-      new ApprovalPanelComponent(
-        request,
-        ({ response }) => {
-          if (response === "approved" || response === "rejected")
-            this.answer(id, p.id, response === "approved");
-          else this.closeApproval();
+      approvalPanel(
+        p,
+        this.terminal.rows,
+        (response) => this.answer(id, p, response),
+        () => this.closeApproval(),
+        this.notify,
+        (panel) => {
+          if (this.approval === p) this.showPanel(panel);
         },
-        undefined,
-        undefined,
-        { layout: { maxBodyRows: Math.max(2, this.terminal.rows - 14) } },
       ),
     );
     this.display();
@@ -426,18 +467,30 @@ export class App {
   private display() {
     syncSession(this.state, this.active, this.settings);
     const p = this.active?.pendingPermissions.find(
-      (p) => p.id === this.approval,
+      (p) => p.id === this.approval?.id,
     );
     if (this.approval && !p) {
       this.approval = undefined;
       this.showPanel();
       this.ui.scrollToBottom();
     }
-    this.transcript.set(
-      p ? waiting(requestText(p)) : this.showingHelp ? help : this.rows,
-      this.active?.cwd,
-      !p && !this.showingHelp,
-    );
+    let content = this.rows;
+    if (p) content = waiting(requestText(p));
+    else if (this.showingHelp) content = help;
+    else if (!this.rows.length)
+      content = waiting(
+        this.id
+          ? tr(
+              "尚无消息，输入内容开始对话。",
+              "No messages yet. Type to start a conversation.",
+            )
+          : (this.launch ? flat(this.launch.cwd) + " · " : "") +
+              tr(
+                "输入 /new 选择模型新建会话，或按 F3 选择会话。",
+                "Type /new to choose a model or press F3 to open a session.",
+              ),
+      );
+    this.transcript.set(content, this.active?.cwd, !p && !this.showingHelp);
     this.refreshDock();
     this.ui.requestRender();
   }
@@ -452,20 +505,15 @@ export class App {
     this.draft().editor.detach(this.editor, this.state.promptHistory.entries);
     this.id = id;
     this.draft().editor.attach(this.editor);
+    configureEditor(this.editor, this.host, this.active);
     this.state.notifyPanel.clearUpdates();
 
     this.showingHelp = false;
     this.approval = undefined;
     this.notice = "";
-    this.rows = waiting(
-      id
-        ? "正在载入时间线…"
-        : this.launch
-          ? "工作目录 " +
-            flat(this.launch.cwd) +
-            " · 输入 /new provider/model 新建会话，或按 F3 选择会话。"
-          : "没有可用的会话。输入 /new provider/model 目录 新建。",
-    );
+    this.rows = id
+      ? waiting(tr("正在载入时间线…", "Loading conversation…"))
+      : blank;
     this.showPanel();
     this.display();
     this.ui.scrollToBottom();
@@ -493,7 +541,11 @@ export class App {
         (e) => {
           if (this.stopped || this.id !== id) return;
           this.rows = [
-            { role: "error", text: errorText(e) + " · /refresh 重试" },
+            {
+              role: "error",
+              text:
+                errorText(e) + tr(" · /refresh 重试", " · /refresh to retry"),
+            },
           ];
           this.display();
         },
@@ -504,7 +556,11 @@ export class App {
       ? this.agents.filter((a) => a.pendingPermissions.length)
       : this.agents;
     if (!list.length) {
-      this.notify(pending ? "没有待审批请求" : "暂无会话");
+      this.notify(
+        pending
+          ? tr("没有待审批请求", "No pending requests")
+          : tr("暂无会话", "No sessions"),
+      );
       return;
     }
     const pos = list.findIndex((a) => a.id === this.id);
@@ -527,16 +583,11 @@ export class App {
         else this.showPanel();
         return true;
       }
-      if (this.approval) {
-        if (data === "y" || data === "n") {
-          this.answer(this.id, this.approval, data === "y");
-          return true;
-        }
-        // Do not let pasted text or unrelated shortcuts authorize a request.
-        return (
-          !(["up", "down", "enter", "pageUp", "pageDown"] as const).some(
-            (key) => matchesKey(data, key),
-          ) && !/^[12]$/.test(data)
+      const request = this.approval;
+      if (request) {
+        const id = this.id;
+        return approvalKey(request, data, (response) =>
+          this.answer(id, request, response),
         );
       }
       return false;
@@ -555,6 +606,20 @@ export class App {
         matchesKey(data, "shift+tab"))
     )
       return false;
+    // Search overlays handle Esc themselves. Only interrupt from the composer.
+    if (
+      this.ui.getFocusedComponent() !== this.editor &&
+      !this.state.notifyPanel.focused
+    )
+      return false;
+    if (
+      matchesKey(data, "escape") &&
+      !this.showingHelp &&
+      this.active?.status === "running"
+    ) {
+      void this.interrupt().catch(this.error);
+      return true;
+    }
     if (matchesKey(data, "escape") || matchesKey(data, "f1")) {
       this.showingHelp = !this.showingHelp && matchesKey(data, "f1");
       this.display();
@@ -590,9 +655,10 @@ export class App {
     }
     if (matchesKey(data, "ctrl+g")) {
       const p = this.active?.pendingPermissions[0];
-      if (!p) this.notify("当前会话没有待审批请求");
-      else if (p.kind === "question" || p.actions?.length)
-        this.notify("此请求需要选择具体选项，请在 Paseo 或 Native 中处理");
+      if (!p)
+        this.notify(
+          tr("当前会话没有待审批请求", "No pending request in this session"),
+        );
       else if (!this.answering.has(this.id)) this.openApproval(p);
       return true;
     }
@@ -606,7 +672,85 @@ export class App {
       return true;
     }
     if (this.draft().busy) return true;
+    if (matchesKey(data, "ctrl+e")) {
+      void editDraft(this.context()).catch(this.error);
+      return true;
+    }
+    if (matchesKey(data, "ctrl+s")) {
+      const draft = this.editor.getExpandedText().trim();
+      if (draft) {
+        this.editor.setText("");
+        this.editor.addToHistory(draft);
+        void this.submit("/steer " + draft);
+      }
+      return true;
+    }
     return false;
+  }
+  private async interrupt() {
+    const agent = this.active;
+    if (!agent || agent.status !== "running")
+      throw Error(tr("当前没有运行中的任务", "No active turn"));
+    if (this.stopping.has(agent.id)) return;
+    this.stopping.add(agent.id);
+    try {
+      if (this.host.daemon) await this.host.daemon.cancelAgent(agent.id);
+      else if (this.host.state() === "demo") {
+        agent.status = "idle";
+        this.display();
+      } else
+        throw Error(
+          tr("此主机不支持中断", "Interrupt unavailable on this host"),
+        );
+      if (!this.stopped && agent.id === this.id)
+        this.notify(tr("已请求停止", "Stop requested"));
+    } finally {
+      this.stopping.delete(agent.id);
+    }
+  }
+  // A slow picker or command must never act on a different session. A feature
+  // can replace its own panel, but user navigation revokes its callbacks.
+  private context(): FeatureContext {
+    let token = ++this.operation;
+    const current = () => !this.stopped && token === this.operation;
+    return {
+      host: this.host,
+      agent: this.active,
+      cwd: this.active?.cwd ?? this.launch?.cwd ?? process.cwd(),
+      rows: this.rows,
+      ui: this.ui,
+      editor: this.editor,
+      terminal: this.terminal,
+      current,
+      stopped: () => this.stopped,
+      show: (panel) => {
+        if (current()) {
+          this.showPanel(panel);
+          token = this.operation;
+        }
+      },
+      notify: (text) => {
+        if (current()) this.notify(text);
+      },
+      error: (e) => {
+        if (current()) this.error(e);
+      },
+      refresh: () => {
+        if (current()) this.display();
+      },
+      create: async (provider, cwd) => {
+        if (!current()) return;
+        const created = await this.host.create(provider, cwd);
+        if (!current()) return;
+        if (this.agents.some((a) => a.id === created)) this.select(created);
+        else this.preferred = created;
+      },
+      openDirectory: (cwd) => {
+        if (!current()) return;
+        this.launch = { cwd };
+        this.select(findSession(this.agents, this.launch)?.id ?? "", true);
+      },
+    };
   }
   private quit() {
     const unsaved = [...this.drafts.values()].some(
@@ -614,13 +758,23 @@ export class App {
     );
     if (unsaved && !this.quitArmed) {
       this.quitArmed = true;
-      this.notify("还有草稿或操作未完成，再按一次 Ctrl+Q 退出并放弃草稿");
+      this.notify(
+        tr(
+          "还有草稿或操作未完成，再按一次 Ctrl+Q 退出并放弃草稿",
+          "Unsaved drafts or actions in progress. Press Ctrl+Q again to discard and exit.",
+        ),
+      );
     } else this.exit();
   }
   private async photo() {
     const d = this.draft();
     if (d.busy || !this.active) {
-      this.notify("请先选择空闲的输入框");
+      this.notify(
+        tr(
+          "请先选择空闲的输入框",
+          "Select a session with an available composer",
+        ),
+      );
       return;
     }
     d.busy = true;
@@ -638,7 +792,13 @@ export class App {
       if (d === this.draft())
         this.editor.insertTextAtCursor(media.placeholder + " ");
       else d.editor.append(media.placeholder + " ");
-      if (d === this.draft()) this.notify("已附加图片 · /clear-images 移除");
+      if (d === this.draft())
+        this.notify(
+          tr(
+            "已附加图片 · /clear-images 移除",
+            "Image attached · /clear-images to remove",
+          ),
+        );
     } catch (e) {
       this.error(e);
     } finally {
@@ -649,7 +809,7 @@ export class App {
   private async copy(code: boolean) {
     const text = lastReply(this.rows);
     const content = code ? lastCode(text) : text;
-    if (!content) throw Error("没有可复制的内容");
+    if (!content) throw Error(tr("没有可复制的内容", "Nothing to copy"));
     this.notify(await this.clipIO.copy(content));
   }
   private clearImages(d: Draft) {
@@ -671,9 +831,54 @@ export class App {
       return;
     }
     this.notice = "";
-    const [cmd, ...args] = raw.trimEnd().split(/\s+/);
+    const [word, ...args] = raw.split(/\s+/);
+    const cmd = commandName(word);
+    const arg = raw.slice(word.length).trim();
     try {
-      if (cmd === "/sessions" || cmd === "/resume") {
+      if (cmd === "/stop") return await this.interrupt();
+      if (cmd === "/language" || cmd === "/notifications") {
+        const key = cmd.slice(1);
+        if (!arg) this.menu(key);
+        else if (cmd === "/language" && (arg === "zh" || arg === "en"))
+          await this.updateSettings({ language: arg });
+        else if (cmd === "/notifications" && (arg === "on" || arg === "off"))
+          await this.updateSettings({ notifications: arg === "on" });
+        else
+          throw Error(
+            cmd === "/language" ? "/language zh|en" : "/notifications on|off",
+          );
+        return;
+      }
+      if (cmd === "/edit") return await editDraft(this.context());
+      if (raw.startsWith("!") && !raw.startsWith("!!")) {
+        if (photos.length)
+          throw Error(
+            tr("Shell 不支持附件", "Shell commands cannot include attachments"),
+          );
+        return await shell(this.context(), raw.slice(1).trim());
+      }
+      if (cmd === "/new" && arg) {
+        const [provider] = args;
+        if (!provider?.match(/^[^/]+\/.+$/))
+          throw Error(
+            tr(
+              "用法 /new provider/model [目录]",
+              "Usage: /new provider/model [directory]",
+            ),
+          );
+        d.busy = true;
+        const ctx = this.context();
+        return await ctx.create(
+          provider,
+          arg.slice(provider.length).trim() || ctx.cwd,
+        );
+      }
+      const feature = commands.get(cmd);
+      if (feature) {
+        d.busy = true;
+        return await feature(this.context(), cmd, arg);
+      }
+      if (cmd === "/resume") {
         this.sessions();
         return;
       }
@@ -705,7 +910,7 @@ export class App {
         return;
       }
       if (raw === "/") {
-        this.notify("使用 /help 查看本地命令");
+        this.notify(tr("使用 /help 查看本地命令", "Type /help for commands"));
         return;
       }
       if (raw === "/image") {
@@ -714,7 +919,7 @@ export class App {
       }
       if (raw === "/clear-images") {
         this.clearImages(d);
-        this.notify("图片已移除");
+        this.notify(tr("图片已移除", "Images cleared"));
         return;
       }
       if (raw === "/copy" || raw === "/code") {
@@ -726,29 +931,24 @@ export class App {
         const target = this.agents.find((a) =>
           [a.id, a.cwd, name(a)].some((s) => s.toLowerCase().includes(query)),
         );
-        if (!target || !query) throw Error("未找到会话，请输入标题、路径或 ID");
+        if (!target || !query)
+          throw Error(
+            tr(
+              "未找到会话，请输入标题、路径或 ID",
+              "No matching session. Enter a title, path or ID.",
+            ),
+          );
         this.select(target.id);
         return;
       }
-      if (cmd === "/new") {
-        const [provider, ...path] = args;
-        const cwd = path.join(" ") || this.active?.cwd || this.launch?.cwd;
-        if (!cwd || !provider?.match(/^[^/]+\/.+$/))
-          throw Error("用法 /new provider/model 主机上的工作目录");
-        d.busy = true;
-        const created = await this.host.create(provider, cwd);
-        if (this.id === id) {
-          if (this.agents.some((a) => a.id === created)) this.select(created);
-          else this.preferred = created;
-        }
-        return;
-      }
-      if (!this.active) throw Error("请先选择或新建会话");
-      if (cmd === "/steer" && !args.length) throw Error("用法 /steer 追加内容");
+      if (!this.active)
+        throw Error(tr("请先选择或新建会话", "Choose a session or use /new"));
+      if (cmd === "/steer" && !args.length)
+        throw Error(tr("用法 /steer 追加内容", "Usage: /steer <message>"));
       const text =
         cmd === "/steer"
           ? raw.slice(6).trimStart()
-          : raw.startsWith("//")
+          : raw.startsWith("//") || raw.startsWith("!!")
             ? raw.slice(1)
             : raw;
       d.busy = true;
@@ -762,7 +962,7 @@ export class App {
       this.clearImages(d);
       if (id === this.id) {
         this.ui.scrollToBottom();
-        this.notify("已提交");
+        this.notify(tr("已提交", "Sent"));
       }
     } catch (e) {
       if (!["/copy", "/code"].includes(raw)) d.editor.setText(input);
@@ -808,6 +1008,7 @@ export class App {
     }, 750);
     await this.host.connect((agents) => {
       if (this.stopped) return;
+      if (this.ready) notifyChanges(this.state, this.agents, agents);
       const groups = new Map<string, Agent[]>();
       for (const a of agents) {
         if (!groups.has(a.cwd)) groups.set(a.cwd, []);
@@ -822,6 +1023,15 @@ export class App {
     }, this.error);
     if (this.stopped) return;
     const launch = this.launch;
+    if (launch?.worktree !== undefined) {
+      launch.cwd = await createWorktree(
+        this.host,
+        launch.cwd,
+        launch.worktree,
+        launch.worktreeBase,
+      );
+      if (this.stopped) return;
+    }
     const id = launch?.model
       ? await this.host.create(launch.model, launch.cwd)
       : (launch ? findSession(this.agents, launch) : this.agents[0])?.id;
@@ -831,6 +1041,8 @@ export class App {
     if (id && !this.agents.some((a) => a.id === id)) this.preferred = id;
     else this.select(id ?? "", true);
     if (launch?.session === "") this.sessions();
+    else if (launch?.worktree !== undefined && !id)
+      await models(this.context(), "/new", "").catch(this.error);
   }
   async stop() {
     if (this.stopped) return;
@@ -840,7 +1052,7 @@ export class App {
     setMarkdownAltScreenActive(false);
     setMarkdownRenderRequester(() => {});
     this.stopTracking?.();
-    if (this.panel instanceof SessionPickerComponent) this.panel.dispose();
+    const disposing = this.disposePanel();
     this.state.imageStore.clear();
     this.loader?.dispose();
     this.state.footer.dispose();
@@ -848,6 +1060,10 @@ export class App {
     this.transcript.clear();
     this.ui.stop({ preserveScreen: true });
     this.unsubscribe?.();
-    await this.host.close();
+    try {
+      await disposing;
+    } finally {
+      await this.host.close();
+    }
   }
 }

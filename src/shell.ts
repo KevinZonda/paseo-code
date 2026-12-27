@@ -8,6 +8,7 @@ import { getEarlyInput, setEarlyInput } from "#/early-input/slot";
 import {
   createTUIState,
   mountFooter,
+  setLocale,
   Composer,
   type TUIState,
 } from "./kimi.ts";
@@ -37,13 +38,13 @@ function initialState(p: Preferences): AppState {
     streamingStartTime: 0,
     stepRetry: null,
     theme: p.theme,
-    language: "zh",
+    language: p.language,
     tuiMode: "fullscreen",
     version: pkg.version,
     editorCommand: null,
     copyOnSelect: p.copyOnSelect,
     wheelScrollLines: p.wheelScrollLines,
-    notifications: { enabled: false, condition: "unfocused" },
+    notifications: { enabled: p.notifications, condition: "always" },
     upgrade: { autoInstall: false },
     transcript: { toolCallDensity: p.toolCallDensity, thinking: p.thinking },
     availableModels: Object.create(null),
@@ -56,6 +57,7 @@ function initialState(p: Preferences): AppState {
 // Borrow the upstream terminal handoff only during construction. The same
 // factory and DOM renderer run against both real and virtual terminals.
 export function createShell(terminal: Terminal, preferences: Preferences) {
+  setLocale(preferences.language);
   const previous = getEarlyInput();
   setEarlyInput({
     terminal: terminal as ProcessTerminal,
@@ -92,19 +94,59 @@ export function syncSession(
   a: Agent | undefined,
   p: Preferences,
 ) {
+  setLocale(p.language);
   const usage = a?.lastUsage;
   const used = usage?.contextWindowUsedTokens;
   const max = usage?.contextWindowMaxTokens;
   const running = a?.status === "running";
+  const model = a
+    ? flat(
+        [a.provider, a.runtimeInfo?.model ?? a.model]
+          .filter(Boolean)
+          .join(" / "),
+      )
+    : "Paseo";
+  const thinkingEffort = flat(
+    a?.effectiveThinkingOptionId ??
+      a?.thinkingOptionId ??
+      a?.runtimeInfo?.thinkingOptionId ??
+      "off",
+  );
+  const permissionMode = flat(
+    a?.currentModeId ?? a?.runtimeInfo?.modeId ?? "default",
+  );
+  const planToggle =
+    a?.options?.plan_mode ??
+    a?.features?.find((f) => f.id === "plan_mode" && f.type === "toggle")
+      ?.value ??
+    a?.controls?.find((c) => c.key === "plan_mode" && c.type === "toggle")
+      ?.defaultValue;
   const previous = state.appState;
   state.appState = {
     ...previous,
     sessionId: a ? flat(a.id) : "—",
     sessionTitle: a ? name(a) : null,
     workDir: a ? flat(a.cwd) : "",
-    model: a
-      ? flat([a.provider, a.model].filter(Boolean).join(" / "))
-      : "Paseo",
+    model,
+    // Kimi only labels the effort level if it sees a model with effort options.
+    availableModels: a
+      ? {
+          [model]: {
+            provider: a.provider,
+            model,
+            supportEfforts: [thinkingEffort],
+          },
+        }
+      : Object.create(null),
+    thinkingEffort,
+    permissionMode,
+    planMode:
+      planToggle === true ||
+      permissionMode === "plan" ||
+      permissionMode.endsWith("#plan") ||
+      !!a?.availableModes?.some(
+        (m) => m.id === permissionMode && m.colorTier === "planning",
+      ),
     streamingPhase: running ? "waiting" : "idle",
     streamingStartTime: running ? previous.streamingStartTime || Date.now() : 0,
     contextTokens: used ?? 0,
@@ -112,6 +154,8 @@ export function syncSession(
     contextUsage: used !== undefined && max ? used / max : 0,
     transcript: { toolCallDensity: p.toolCallDensity, thinking: p.thinking },
     theme: p.theme,
+    language: p.language,
+    notifications: { enabled: p.notifications, condition: "always" },
     copyOnSelect: p.copyOnSelect,
     wheelScrollLines: p.wheelScrollLines,
   };

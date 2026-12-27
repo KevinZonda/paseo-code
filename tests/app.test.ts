@@ -287,7 +287,7 @@ test("approval panel ignores pasted choices and Esc never replies", async () => 
     await app.stop();
   }
 });
-test("slash suggestions are local and ! prompts reach Paseo verbatim", async () => {
+test("local slash suggestions and escaped !! prompts reach Paseo verbatim", async () => {
   const { app, key, paste, host, view } = await fixture();
   try {
     key("/");
@@ -295,7 +295,7 @@ test("slash suggestions are local and ! prompts reach Paseo verbatim", async () 
     assert.match(await view(), /settings/);
     key("\x1b");
     key("\x7f");
-    paste("!echo 保留原文");
+    paste("!!echo 保留原文");
     key("\r");
     await wait(10);
     assert.equal(host.sent[0]?.text, "!echo 保留原文");
@@ -464,6 +464,55 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
     const screen = (await term.flushAndGetViewport()).join("\n");
     assert.match(screen, /运行中/);
     assert.match(screen, /25%/);
+    term.sendInput("\x06");
+    await term.flush();
+    term.sendInput("\x1b");
+    await wait(80);
+    assert.match(
+      (await term.flushAndGetViewport()).join("\n"),
+      /运行中/,
+      "Esc closes search before stopping a turn",
+    );
+    term.sendInput("\x1b");
+    await wait(80);
+    const stopped = (await term.flushAndGetViewport()).join("\n");
+    assert.doesNotMatch(stopped, /运行中/);
+    assert.match(stopped, /已请求停止/);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("Ctrl+S steers the draft, and ! opens a separate shell confirmation", async () => {
+  const { app, key, paste, host, view } = await fixture();
+  try {
+    paste("check first");
+    key("\x13");
+    await view();
+    assert.deepEqual(host.sent, [
+      { id: "1", text: "check first", images: [], mode: "steer" },
+    ]);
+    paste("!echo demo");
+    key("\r");
+    assert.match(await view(), /echo demo/);
+    key("y");
+    assert.match(await view(), /不会执行任何命令/);
+    key("\x1b");
+    assert.equal(host.sent.length, 1);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("open a new session using the model picker without sending any messages", async () => {
+  const { app, key, paste, host, view } = await fixture();
+  try {
+    paste("/new");
+    key("\r");
+    assert.match(await view(), /选择模型/);
+    key("\r");
+    assert.match(await view(), /新会话/);
+    assert.equal(host.sent.length, 0);
   } finally {
     await app.stop();
   }

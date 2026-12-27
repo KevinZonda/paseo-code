@@ -1,6 +1,7 @@
 import pkg from "../package.json" with { type: "json" };
 import { help, parseCli, readPrompt, runPrompt } from "./cli.ts";
 import { ProcessTerminal } from "@moonshot-ai/pi-tui";
+import { isEditingDraft } from "./shell-actions.ts";
 import { App } from "./app.ts";
 import { DemoHost, demoCwd } from "./demo.ts";
 import { PaseoHost } from "./paseo.ts";
@@ -16,6 +17,8 @@ async function main() {
     model: values.model,
     session: values.session,
     continue: values.continue,
+    worktree: values.worktree,
+    worktreeBase: values.worktreeBase,
   };
   const prompt = await readPrompt(values);
   const url = values.url || process.env.PASEO_URL || "ws://127.0.0.1:6767/ws";
@@ -44,8 +47,11 @@ async function main() {
           launch,
           prompt,
           process.env.PASEO_MODEL,
+          values.outputFormat === "stream-json"
+            ? (event) => console.log(JSON.stringify(event))
+            : undefined,
         );
-        console.log(safe(answer));
+        if (values.outputFormat === "text") console.log(safe(answer));
       }
     } finally {
       await host.close();
@@ -79,7 +85,9 @@ async function main() {
     undefined,
     launch,
   );
-  process.once("SIGINT", () => void finish());
+  process.on("SIGINT", () => {
+    if (!isEditingDraft()) void finish();
+  });
   process.once("SIGTERM", () => void finish());
   process.once("uncaughtException", (e) => void finish(e));
   process.once("unhandledRejection", (e) => void finish(e));

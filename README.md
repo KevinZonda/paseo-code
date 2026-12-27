@@ -6,11 +6,11 @@ A terminal client for [Paseo](https://github.com/getpaseo/paseo). Switch between
 
 ![Paseo TUI showing sessions grouped by project, a retry delay fix, its test output, and a draft follow-up](docs/screenshots/workspace-en.png)
 
-*Paseo TUI running with offline sample data. The interface is currently in Simplified Chinese. You can write prompts in any language your agent supports.*
+*The screenshots use offline sample sessions. The interface defaults to Simplified Chinese. Type `/language en` for English or `/language zh` to switch back.*
 
 ## Install and try it offline
 
-You'll need **Node.js 22.19 or later**, npm, Git, and an interactive terminal. The demo runs entirely in memory. You can try it without a Paseo host or an API key.
+You'll need **Node.js 22.19 or later**, npm, Git, and an interactive terminal. The demo keeps sample sessions in memory. You can try it without a Paseo host or an API key.
 
 ```sh
 npm install -g github:KevinZonda/paseo-tui
@@ -30,7 +30,9 @@ Try typing half a message. Press **Tab** to visit the next session, then **Shift
 | Find a session | Review a request |
 | --- | --- |
 | ![The session picker lists recent conversations and their working directories](docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](docs/screenshots/approval-en.png) |
-| Press **F3** and type to search. For a persistent project list, press **Ctrl+B** in a terminal at least 88 columns wide. | Press **Ctrl+P** to jump to a session awaiting approval, then **Ctrl+G** to inspect the request. **Y** allows it once, **N** denies it, and **Esc** leaves it pending. |
+| Press **F3** and type to search. For a persistent project list, press **Ctrl+B** in a terminal at least 88 columns wide. | Press **Ctrl+P** to find a pending request, then **Ctrl+G** to review it. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. |
+
+For a question or a request with custom actions, follow the choices shown in the panel. You can switch to another session while the agent waits for your answer.
 
 ## Connect to Paseo
 
@@ -41,7 +43,7 @@ ptui --check
 ptui
 ```
 
-The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, use `/new provider/model` to create one there or press **F3** to choose another session.
+The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, type `/new` to pick a model and start there, or press **F3** to choose another session.
 
 For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_PASSWORD` if the host requires a password.
 
@@ -49,7 +51,7 @@ For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_
 ptui --url wss://paseo.example.com/ws --cwd /srv/project
 ```
 
-To attach screenshots from your desktop, run the TUI locally and connect to the remote host. A TUI running inside an SSH session can't read your desktop clipboard.
+File suggestions, shell commands, and Git worktrees use the Paseo host. The clipboard, external editor, prompt files, and Markdown exports use the machine running `ptui`. To paste desktop screenshots into a remote project, run `ptui` locally and connect to the host.
 
 ## Command line
 
@@ -61,10 +63,13 @@ To attach screenshots from your desktop, run the TUI locally and connect to the 
 | `ptui -S` | Open the session picker. |
 | `ptui -S abc123` | Open an exact session ID or unique prefix across projects. |
 | `ptui -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |
+| `ptui . -w fix-login --worktree-base main` | Start in a new Git worktree based on `main`. |
 | `ptui --cwd /srv/project` | Use a working directory on the host. |
 | `ptui -h` / `ptui -V` | Print help or the installed version. |
 
 The long forms are `--continue`, `--session`, `--model` and `--prompt`. `-r` / `--resume` works like `-S`. Choose one of `-c`, `-S` and `-m`.
+
+Omit the name after `-w` / `--worktree` to generate a branch name. The default base is `HEAD`. Worktrees start new sessions, so omit `-c` and `-S`. Inside the TUI, use `/worktree` to browse or open worktrees and `/worktree new` to create one.
 
 ### Run one prompt
 
@@ -73,27 +78,58 @@ ptui -m codex/gpt-5.5 -p "Explain this project"
 ptui -c -p "Which test should I run first?"
 git diff | ptui -p --stdin
 ptui -p --file prompt.txt
+ptui -c -p "Summarize the changes" --output-format stream-json
 ```
 
 Supply the prompt as text, piped input or a local UTF-8 file. By default, `-p` creates a new session. It uses `-m`, then `PASEO_MODEL`, then the latest session's model in this directory. Set a model explicitly on the first run in a new directory. To send to an existing session, add `-c` or `-S <id>`.
 
-Only the reply goes to stdout. Errors go to stderr with a nonzero exit code. Busy sessions and pending approvals require interactive attention. The CLI never approves a request automatically.
+By default, stdout contains just the reply. With `--output-format stream-json`, each line is a JSON event. Look for `assistant` and `tool` messages followed by a `meta` event with the session ID and resume command. Tool results can include file contents, so check the stream before sharing logs.
+
+Errors go to stderr and return a nonzero status. If the agent needs approval, open the session with `ptui -S <id>` to review it. The CLI never approves a request automatically.
 
 ## Keyboard and commands
 
-Type `/` for command completion. Press **Tab** to complete a command or **Esc** to dismiss the menu. Use `//help` to send the literal text `/help` to your agent.
+Type `/` for local commands and any commands or skills the session reports. Press **Tab** to complete or **Esc** to dismiss. If a name overlaps, use `//help` to send `/help` to the agent.
+
+### Write and run
 
 | Action | Shortcut or command |
 | --- | --- |
-| Browse or jump to a session | **F3** or `/resume` · `/find query` matches a title, path, or ID |
-| Start a session | `/new provider/model [host directory]` uses the current session's directory if omitted |
-| Send a message | **Enter** queues it if the agent is busy · `/steer <message>` adds guidance to the active turn |
-| Insert a line break | **Shift+Enter** in supported terminals |
-| Read tool output | **Ctrl+O** expands or collapses details · **PgUp** / **PgDn** scroll · `/refresh` reloads the timeline |
-| Browse notifications | **Ctrl+N** |
-| Copy text | **Alt+C** or `/copy` for the last reply · **Alt+B** or `/code` for its last code block |
+| Mention a file | Type `@` and part of the path to search the host project |
+| Edit a draft | **Shift+Enter** inserts a line break in supported terminals · **Ctrl+E** or `/edit` opens an external editor |
 | Attach an image | **Ctrl+V** or `/image` · **Alt+V** also works on Windows · `/clear-images` removes pending images |
+| Send or steer | **Enter** queues a message if busy · **Ctrl+S** or `/steer <message>` adds guidance to the active turn |
+| Stop generation | Press **Esc** in the input box during a turn or use `/stop` |
+| Manage queued messages | `/queue` lets you withdraw one message or send it along with earlier queued messages |
+| Inspect background work | `/tasks` lists tasks and offers controls when available |
+
+Set `VISUAL` or `EDITOR` to an editor that waits until you close the file, such as `code --wait`. Save and close to return to the draft.
+
+To run a non-interactive shell command on the host, enter `!git status` and review the confirmation. Pressing **Y** runs it directly, outside the agent's approval flow. Type `!!git status` to send the literal text `!git status` to the agent.
+
+### Manage a session
+
+| Action | Shortcut or command |
+| --- | --- |
+| Browse sessions | **F3** or `/resume` · `/find query` matches a title, path, or ID |
+| Start a session | `/new` opens the picker · `/new provider/model [host directory]` skips it |
+| View or rename the session | `/title` or `/title Login fix` |
+| Adjust the agent | `/model` selects a model · `/effort` changes reasoning effort · `/permission` changes permissions · `/plan` toggles plan mode |
+| Check session details | `/status` and `/usage` |
+| Read earlier messages | Scroll up to load history · **PgUp** / **PgDn** scroll · `/refresh` reloads the timeline |
+| Search the conversation | **Ctrl+F** searches loaded text · `/search query` loads earlier messages before searching |
+| Read tool output | **Ctrl+O** expands or collapses details |
+| Copy text | **Alt+C** or `/copy` for the last reply · **Alt+B** or `/code` for its last code block |
+| Save the conversation | `/export` writes a local Markdown file · `/export notes.md` sets the filename |
+| Rewind a conversation | `/undo` removes the selected prompt and everything after it once you confirm. Files stay unchanged. |
+
+### Preferences and shortcuts
+
+| Action | Shortcut or command |
+| --- | --- |
 | Customize the interface | **F2** or `/settings` · `/theme auto`, `/theme dark`, or `/theme light` |
+| Change language | `/language en` or `/language zh` |
+| Browse updates | **Ctrl+N** focuses updates · Use `/notifications on` or `/notifications off` for desktop alerts |
 | Help and exit | **F1** or `/help` · **Ctrl+Q** or `/quit` |
 
 Use your terminal's paste shortcut for text. **Ctrl+C** copies a selection or exits when nothing is selected. Clipboard actions in the demo still use your local clipboard.
@@ -114,8 +150,8 @@ Save this Kimi-compatible theme as `~/.paseo-tui/themes/lake.json` and run `/the
 ## Current limits
 
 - One direct host per process. Pairing links and relay connections are unsupported.
-- The conversation shows the latest 60 timeline entries. Tool details depend on the provider. The queue is read-only.
-- Use Paseo for questions, custom approval actions, stopping a running task, or a full Git review.
+- Models, permissions, tool details, and session controls vary by host and provider. Use Paseo for a full Git review.
+- Desktop alerts are off by default. They can include the session title and depend on terminal or desktop notification support.
 
 <details>
 <summary>Development and upstream code</summary>

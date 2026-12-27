@@ -1,4 +1,5 @@
 import { currentTheme } from "./kimi.ts";
+import { tr } from "./locale.ts";
 import { stripVTControlCharacters } from "node:util";
 import { truncateToWidth, type Component } from "@moonshot-ai/pi-tui";
 import type { Agent, Line } from "./model.ts";
@@ -64,21 +65,45 @@ export function sidebar(agents: Agent[], id: string, w: number, h: number) {
 export const help: Line[] = [
   {
     role: "assistant",
-    text: [
-      "## Paseo TUI  ·  快捷键",
-      "**F3** 或 **/resume** 浏览会话，**Tab / Shift+Tab** 切换会话，**Ctrl+P** 跳到待审批会话，**Ctrl+N** 浏览通知，**Ctrl+G** 处理当前请求。",
-      "**Enter** 发送（运行中排队），**Shift+Enter** 换行，**Ctrl+V** 附加剪贴板图片。",
-      "**PgUp / PgDn** 滚动，**Ctrl+C** 复制选区，**Ctrl+Q** 退出。",
-      "**Alt+C** 复制最近一轮回复，**Alt+B** 复制最后一个代码块。两者均保留输入草稿。",
-      "**Ctrl+O** 展开或收起工具输出，**Ctrl+B** 隐藏或显示会话栏，**F2** 打开界面设置。",
-      "## 命令",
-      "- `/settings` 调整工具、思考、复制和滚动，`/theme [auto|dark|light|主题名]` 切换主题",
-      "- `/new provider/model [目录]` 新建会话，默认沿用当前工作目录",
-      "- `/find 关键词` 按标题、路径或 ID 切换",
-      "- `/steer 内容` 运行中追加，`/image` 添加截图，`/clear-images` 移除全部附件",
-      "- `/copy` 复制最近一轮回复原文，`/code` 复制最后一个代码块",
-      "- `/refresh` 重新读取时间线，`/quit` 退出，`//` 开头发送字面斜杠",
-      "按 **Esc** 返回对话。",
-    ].join("\n\n"),
+    get text() {
+      return tr(
+        [
+          "## Paseo TUI  ·  快捷键",
+          "**F3** 浏览会话，**Tab / Shift+Tab** 切换会话，**Ctrl+B** 切换侧栏。**Ctrl+P** 跳到待审批会话，**Ctrl+N** 浏览通知，**Ctrl+G** 处理请求。",
+          "**Enter** 发送（运行中排队），**Ctrl+S** 追加指令，**Esc** 中断生成。**Shift+Enter** 换行，**Ctrl+E** 在外部编辑器中编辑草稿，**Ctrl+V** 粘贴图片。",
+          "**Ctrl+F** 搜索对话，**PgUp / PgDn** 滚动，**Ctrl+O** 切换工具详情。**Ctrl+C** 复制选区，**Alt+C** 复制最近一轮回复，**Alt+B** 复制最后一个代码块。",
+          "**F2** 打开设置，**Ctrl+Q** 退出。按 **Esc** 返回对话。",
+          "## 会话与工具",
+          "- `/new` 选择模型新建会话，或输入 `/new provider/model [目录]`。用 `/resume` 浏览会话，`/find 关键词` 按标题、路径或 ID 切换。",
+          "- `/model` 切换模型，`/effort` 调整推理强度，`/permission` 选择权限，`/plan` 切换计划模式。可用选项取决于服务提供方。",
+          "- `/queue` 管理队列，`/tasks` 查看后台任务，`/steer 内容` 追加指令，`/stop` 中断生成。",
+          "- `/title` 查看或修改标题，`/search` 搜索对话，`/export` 导出对话，`/undo` 回退对话。",
+          "- `/worktree` 管理工作树，`/status` 查看状态，`/usage` 查看用量。",
+          "## 输入与设置",
+          "- `@` 补全主机上的路径，`!命令` 确认后在主机运行。用 `!!` 或 `//` 向智能体发送以感叹号或斜杠开头的文本。",
+          "- `/edit` 编辑草稿，`/image` 添加截图，`/clear-images` 移除全部附件。用 `/copy` 复制回复，`/code` 复制代码。",
+          "- `/settings` 调整界面，`/theme` 更换主题，`/sidebar` 切换侧栏，`/language en` 切换到英文，`/notifications on|off` 开关桌面通知。",
+          "- `/refresh` 重新读取时间线，`/quit` 退出。",
+        ].join("\n\n"),
+        [
+          "## Paseo TUI  ·  Shortcuts",
+          "**F3** lists sessions. **Tab / Shift+Tab** switches sessions and **Ctrl+B** toggles the sidebar. **Ctrl+P** jumps to a pending request. **Ctrl+N** browses updates and **Ctrl+G** handles a request.",
+          "**Enter** sends or queues a message. **Ctrl+S** steers a running turn and **Esc** stops it. **Shift+Enter** inserts a line break. **Ctrl+E** opens your editor and **Ctrl+V** pastes an image.",
+          "**Ctrl+F** searches the conversation. **PgUp / PgDn** scrolls. **Ctrl+O** toggles tool details. **Ctrl+C** copies a selection, **Alt+C** the last reply and **Alt+B** the last code block.",
+          "**F2** opens settings. **Ctrl+Q** quits. Press **Esc** to return to the conversation.",
+          "## Sessions and tools",
+          "- `/new` opens a model picker. You can also use `/new provider/model [directory]`. Browse sessions with `/resume` or switch by title, path or ID with `/find keyword`.",
+          "- `/model` switches models, `/effort` adjusts reasoning, `/permission` selects permissions and `/plan` toggles planning. Available options depend on the provider.",
+          "- `/queue` manages queued messages. `/tasks` shows background work. `/steer text` adds instructions to the running turn and `/stop` interrupts it.",
+          "- `/title` shows or changes the session title. Use `/search` to find messages, `/export` to save the conversation and `/undo` to rewind.",
+          "- `/worktree` manages worktrees. `/status` shows session details and `/usage` shows usage.",
+          "## Input and settings",
+          "- `@` completes paths on the host. `!command` runs on the host after confirmation. Use `!!` or `//` to send a literal leading exclamation mark or slash.",
+          "- `/edit` opens your draft. `/image` attaches a screenshot and `/clear-images` removes attachments. Use `/copy` to copy the reply and `/code` to copy the last code block.",
+          "- `/settings` opens preferences. `/theme` selects a theme and `/sidebar` toggles the sidebar. `/language zh` switches to Chinese. `/notifications on|off` controls desktop alerts.",
+          "- `/refresh` reloads the timeline. `/quit` exits.",
+        ].join("\n\n"),
+      );
+    },
   },
 ];

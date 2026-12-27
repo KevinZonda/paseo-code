@@ -1,5 +1,11 @@
+import { tr } from "./locale.ts";
 import { isDeepStrictEqual } from "node:util";
 import { Text, type Component, type TuiDomScreen } from "@moonshot-ai/pi-tui";
+import {
+  DOM_ELEMENT,
+  ResizeObserver,
+  ScrollView,
+} from "@moonshot-ai/pi-tui/dom";
 import {
   AssistantMessageComponent,
   UserMessageComponent,
@@ -86,8 +92,8 @@ export function toolCard(tool: Tool, turnId?: string) {
       break;
   }
   if (tool.status === "failed")
-    output += "\n" + (stringify(tool.error) || "执行失败");
-  if (tool.status === "canceled") output += "\n已取消";
+    output += "\n" + (stringify(tool.error) || tr("执行失败", "Failed"));
+  if (tool.status === "canceled") output += tr("\n已取消", "\nCanceled");
   const result =
     tool.status === "running"
       ? undefined
@@ -101,6 +107,7 @@ export function toolCard(tool: Tool, turnId?: string) {
 
 type Cached = { component: Component; line: Line };
 export class Transcript {
+  onOlder?: () => void;
   readonly container: TranscriptContainer;
   readonly view: TranscriptView;
   private welcome?: WelcomeComponent;
@@ -113,6 +120,29 @@ export class Transcript {
   ) {
     const container = (this.container = state.transcriptContainer);
     const view = (this.view = state.transcriptView!);
+    // Kimi mounts the transcript gutter inside the primary scroll view's
+    // padded content box. Ignore scroll events from the editor and dialogs.
+    ui.document.root.addEventListener(
+      "scroll",
+      (event) => {
+        const scroller = event.target;
+        if (
+          scroller instanceof ScrollView &&
+          scroller.scrollTop <= 2 &&
+          scroller.scrollHeight > scroller.clientHeight + 2 &&
+          scroller === container[DOM_ELEMENT]().parent?.parent
+        ) {
+          // Scroll events fire during layout. A synchronous cache hit must not
+          // prepend rows until the current frame has been committed.
+          const source = this.source;
+          queueMicrotask(() => {
+            if (this.source === source && scroller.scrollTop <= 2)
+              this.onOlder?.();
+          });
+        }
+      },
+      { capture: true },
+    );
     container.setHost({
       withScrollAnchor: (toggle) => view.withAnchoredScroll(toggle),
       withBottomAnchor: (toggle, removed) =>
@@ -146,6 +176,26 @@ export class Transcript {
     if (key !== this.welcomeKey) {
       this.welcome = key ? new WelcomeComponent(app) : undefined;
       this.welcomeKey = key;
+    }
+    // Keep the same message under the cursor when an older page is prepended.
+    const first = this.source?.[0]?.seq;
+    if (
+      first !== undefined &&
+      rows[0]?.seq !== undefined &&
+      rows[0].seq < first &&
+      rows.some((row) => row.seq === first)
+    ) {
+      const content = this.container[DOM_ELEMENT]().parent;
+      const scroller = content?.parent;
+      if (content && scroller instanceof ScrollView) {
+        const before = scroller.scrollHeight;
+        const observer = new ResizeObserver(() => {
+          observer.disconnect();
+          if (this.source === rows && scroller.scrollHeight > before)
+            scroller.scrollTop += scroller.scrollHeight - before;
+        });
+        observer.observe(content);
+      }
     }
     this.source = rows;
     const next = new Map<string, Cached>();

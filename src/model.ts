@@ -1,27 +1,32 @@
+import type { DaemonClient } from "@getpaseo/client/internal/daemon-client";
 import type {
+  PaseoApi,
+  PaseoAgentPermissionResponse,
   PaseoClient,
   PaseoAgent,
   PaseoAgentSendOptions,
 } from "@getpaseo/client";
 
-export type Agent = Pick<
-  PaseoAgent,
-  | "id"
-  | "title"
-  | "cwd"
-  | "provider"
-  | "model"
-  | "status"
-  | "updatedAt"
-  | "lastUsage"
-  | "pendingPermissions"
->;
+export type Agent = Partial<PaseoAgent> &
+  Pick<
+    PaseoAgent,
+    | "id"
+    | "title"
+    | "cwd"
+    | "provider"
+    | "model"
+    | "status"
+    | "updatedAt"
+    | "lastUsage"
+    | "pendingPermissions"
+  >;
 export type Photo = NonNullable<PaseoAgentSendOptions["images"]>[number];
 type Timeline = ReturnType<PaseoClient["agents"]["ref"]>["timeline"];
 type Entry = Awaited<ReturnType<Timeline["refetch"]>>["entries"][number];
 export type Tool = Extract<Entry["item"], { type: "tool_call" }>;
 export type Line = {
   seq?: Entry["seqStart"];
+  messageId?: string;
   turnId?: string;
   tool?: Tool;
   role: "user" | "assistant" | "tool" | "error" | "note" | "thinking";
@@ -30,6 +35,10 @@ export type Line = {
 export type Behavior = "queue" | "steer";
 export type Listener = (agents: Agent[]) => void;
 export interface Host {
+  readonly sdk?: PaseoApi;
+  readonly daemon?: DaemonClient;
+  older?(id: string, all?: boolean): Promise<void>;
+  rewind?(id: string, messageId: string): Promise<void>;
   state(): string;
   connect(list: Listener, error: (e: unknown) => void): Promise<void>;
   watchQueue?(
@@ -50,7 +59,11 @@ export interface Host {
   ): Promise<void>;
   run(id: string, text: string): Promise<string>;
   create(provider: string, cwd: string): Promise<string>;
-  answer(id: string, requestId: string, allow: boolean): Promise<void>;
+  answer(
+    id: string,
+    requestId: string,
+    response: PaseoAgentPermissionResponse,
+  ): Promise<void>;
   close(): Promise<void>;
 }
 
