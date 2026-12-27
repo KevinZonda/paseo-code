@@ -22,9 +22,9 @@ export class DemoHost implements Host {
     this.history.set(id, []);
     return id;
   }
-  constructor() {
-    const first = this.add("终端输入与剪贴板", demoCwd, "codex", "gpt-5.5");
-    this.add("工作区与会话切换", demoCwd, "claude", "sonnet");
+  constructor(cwd = demoCwd) {
+    const first = this.add("终端输入与剪贴板", cwd, "codex", "gpt-5.5");
+    this.add("工作区与会话切换", cwd, "claude", "sonnet");
     this.add("离线草稿", "~/BetterPaseo/Native", "codex", "gpt-5.5");
     this.agents[0].updatedAt = new Date().toISOString();
     this.agents[1].pendingPermissions = [

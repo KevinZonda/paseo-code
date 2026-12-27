@@ -53,9 +53,11 @@ To attach screenshots from your desktop, run the TUI locally and connect to the 
 
 ## Command line
 
+`ptui .` opens the current directory, just like `ptui`. Use `ptui ..` for the parent directory or `ptui ./project` for a subdirectory. Quote paths containing spaces. The CLI resolves these paths on your machine. For a remote path, use `--cwd` on its own.
+
 | Command | What it does |
 | --- | --- |
-| `ptui -c` | Continue the latest session in this directory. Exit with an error if none exists. |
+| `ptui . -c` | Continue the latest session in the current directory, just like `ptui -c`. Exit with an error if none exists. |
 | `ptui -S` | Open the session picker. |
 | `ptui -S abc123` | Open an exact session ID or unique prefix across projects. |
 | `ptui -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |

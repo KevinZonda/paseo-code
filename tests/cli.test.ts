@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
+import { dirname, join } from "node:path";
 import { findSession, parseCli, readPrompt, runPrompt } from "../src/cli.ts";
 import type { Agent } from "../src/model.ts";
 import pkg from "../package.json" with { type: "json" };
@@ -22,6 +23,26 @@ const agents = [
   agent("abc2", "/repo", 2),
   agent("xyz", "/Repo", 3),
 ];
+
+test("positional directories resolve from the invoking shell", () => {
+  const here = process.cwd();
+  const project = join(here, "my project");
+  assert.equal(parseCli(["."]).cwd, here);
+  assert.equal(parseCli([".."]).cwd, dirname(here));
+  assert.equal(parseCli(["./my project"]).cwd, project);
+  assert.equal(parseCli(["-c", project]).cwd, project);
+  assert.equal(parseCli(["--", "-S"]).cwd, join(here, "-S"));
+  assert.equal(parseCli(["--cwd", "/srv/project"]).cwd, "/srv/project");
+  const options = parseCli([".", "-c"]);
+  assert.equal(options.continue, true);
+  assert.equal(
+    findSession([agent("local", here, 1)], {
+      cwd: options.cwd!,
+      continue: options.continue,
+    })?.id,
+    "local",
+  );
+});
 
 test("optional session and prompt values preserve the next option", () => {
   for (const flag of ["-S", "-r", "--resume", "--session"]) {
@@ -53,6 +74,9 @@ test("reject conflicting or incomplete commands before connecting", async () => 
     ["-p", "hi", "-p", "bye"],
     ["--prompt", "--stdin", "--file", "x"],
     ["--cwd", ""],
+    [" "],
+    [".", ".."],
+    ["./project", "--cwd", "/srv/project"],
     ["--yolo"],
   ])
     assert.throws(() => parseCli(argv), argv.join(" "));
@@ -148,7 +172,7 @@ function cli(args: string[], input = "") {
 test("CLI keeps stdout clean for scripts and reports failures on stderr", () => {
   const version = cli(["-V"]);
   assert.equal(version.stdout.trim(), pkg.version, version.stderr);
-  const piped = cli(["-p", "--stdin"], "你\n好");
+  const piped = cli([".", "-c", "-p", "--stdin"], "你\n好");
   assert.equal(piped.status, 0, piped.stderr);
   assert.match(piped.stdout.trim(), /^演示已收到 3 个字符.*进程中。$/);
   const file = cli(["-p", "--file", "package.json"]);

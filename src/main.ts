@@ -22,7 +22,7 @@ async function main() {
   if (!values.demo && !/^wss?:$/.test(new URL(url).protocol))
     throw Error("请提供 ws:// 或 wss:// 地址");
   const host = values.demo
-    ? new DemoHost()
+    ? new DemoHost(launch.cwd)
     : new PaseoHost(url, process.env.PASEO_PASSWORD);
   if (values.check || prompt !== undefined) {
     try {

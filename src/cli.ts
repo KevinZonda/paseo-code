@@ -1,16 +1,18 @@
 import { readFile } from "node:fs/promises";
-import { posix, win32 } from "node:path";
+import { posix, resolve, win32 } from "node:path";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import type { Agent, Host } from "./model.ts";
 
-export const help = `Usage: ptui [options]    (also: paseo-tui)
+export const help = `Usage: ptui [directory] [options]    (also: paseo-tui)
+
+  [directory]          Resolve a local path from the current directory
 
   -c, --continue       Resume the latest session in this directory
   -S, --session [id]   Pick a session or open an ID / unique prefix
   -r, --resume [id]    Alias for --session
   -m, --model <name>   Start a new session with provider/model
-      --cwd <path>     Working directory on the host (default: current directory)
+      --cwd <path>     Use a host path as-is instead of a local directory
   -p, --prompt [text]  Run once and print the answer
       --stdin          Read the prompt from stdin with -p
       --file <path>    Read the prompt from a local UTF-8 file with -p
@@ -25,7 +27,8 @@ Without flags, open the latest session in this directory. F3 lists all sessions.
 Use -c or -S <id> to send to an existing session instead.
 Set PASEO_URL and PASEO_PASSWORD to connect to a remote host.
 
-  ptui -m codex/gpt-5.5
+  ptui . -c
+  ptui ./project -m codex/gpt-5.5
   ptui -c -p "Summarize our progress"
   git diff | ptui -p --stdin`;
 
@@ -44,7 +47,9 @@ function validModel(model: string) {
 
 export function parseCli(argv: string[]) {
   // Node's parseArgs requires a value for every string option.
+  const end = argv.indexOf("--");
   const args = argv.map((arg, i) => {
+    if (end !== -1 && i >= end) return arg;
     const next = argv[i + 1];
     if (next !== undefined && !next.startsWith("-")) return arg;
     if (["-S", "--session", "-r", "--resume"].includes(arg))
@@ -52,9 +57,14 @@ export function parseCli(argv: string[]) {
     if (arg === "-p" || arg === "--prompt") return "--prompt=";
     return arg;
   });
-  const { values: v, tokens } = parseArgs({
+  const {
+    values: v,
+    tokens,
+    positionals,
+  } = parseArgs({
     args,
     tokens: true,
+    allowPositionals: true,
     options: {
       help: { type: "boolean", short: "h" },
       version: { type: "boolean", short: "V" },
@@ -88,8 +98,13 @@ export function parseCli(argv: string[]) {
   if (v.check && (modes.length || v.prompt !== undefined))
     throw Error("--check cannot start or resume a session or run a prompt");
   if (v.model !== undefined) validModel(v.model);
-  if (v.cwd !== undefined && !v.cwd.trim())
-    throw Error("--cwd requires a directory");
+  const [path] = positionals;
+  if (positionals.length > 1) throw Error("Expected at most one directory");
+  if (path !== undefined && v.cwd !== undefined)
+    throw Error("Choose either a directory or --cwd, not both");
+  if ((path ?? v.cwd)?.trim() === "")
+    throw Error("Expected a non-empty directory");
+  const cwd = path === undefined ? v.cwd : resolve(path);
   if (v.prompt === undefined) {
     if (v.stdin || v.file !== undefined)
       throw Error("--stdin and --file require -p");
@@ -103,7 +118,7 @@ export function parseCli(argv: string[]) {
         "Choose one prompt source: -p <text>, -p --stdin or -p --file <path>",
       );
   }
-  return { ...v, session };
+  return { ...v, session, cwd };
 }
 
 export async function readPrompt(options: ReturnType<typeof parseCli>) {
