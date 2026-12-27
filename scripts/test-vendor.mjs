@@ -15,5 +15,5 @@ run([
     "regression-overlay-cjk-boundary",
   ].map((x) => "vendor/kimi/packages/pi-tui/test/" + x + ".test.ts"),
 ]);
-process.env.PASEO_TUI_LANG = "en";
+
 run(["node_modules/vitest/vitest.mjs", "run", "--config", "vitest.config.mjs"]);

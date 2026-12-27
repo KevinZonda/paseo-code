@@ -1,4 +1,8 @@
-import type { PaseoAgent, PaseoAgentSendOptions } from "@getpaseo/client";
+import type {
+  PaseoClient,
+  PaseoAgent,
+  PaseoAgentSendOptions,
+} from "@getpaseo/client";
 
 export type Agent = Pick<
   PaseoAgent,
@@ -11,8 +15,14 @@ export type Agent = Pick<
   | "pendingPermissions"
 >;
 export type Photo = NonNullable<PaseoAgentSendOptions["images"]>[number];
+type Timeline = ReturnType<PaseoClient["agents"]["ref"]>["timeline"];
+type Entry = Awaited<ReturnType<Timeline["refetch"]>>["entries"][number];
+export type Tool = Extract<Entry["item"], { type: "tool_call" }>;
 export type Line = {
-  role: "user" | "assistant" | "tool" | "error" | "note";
+  seq?: Entry["seqStart"];
+  turnId?: string;
+  tool?: Tool;
+  role: "user" | "assistant" | "tool" | "error" | "note" | "thinking";
   text: string;
 };
 export type Behavior = "queue" | "steer";

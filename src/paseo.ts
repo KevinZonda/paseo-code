@@ -9,25 +9,32 @@ type Timeline = ReturnType<PaseoClient["agents"]["ref"]>["timeline"];
 type Page = Awaited<ReturnType<Timeline["refetch"]>>;
 export function project(page: Page): Line[] {
   const rows: Line[] = [];
-  for (const { item } of page.entries) {
+  for (const { item, seqStart: seq, turnId } of page.entries) {
     switch (item.type) {
       case "assistant_message":
-        rows.push({ role: "assistant", text: item.text });
+        rows.push({ seq, role: "assistant", text: item.text });
         break;
       case "user_message":
-        rows.push({ role: "user", text: item.text || "[附件]" });
+        rows.push({ seq, role: "user", text: item.text || "[附件]" });
+        break;
+      case "reasoning":
+        rows.push({ seq, role: "thinking", text: item.text });
         break;
       case "tool_call":
         rows.push({
+          seq,
           role: "tool",
+          tool: item,
+          turnId,
           text: item.name + "  ·  " + (item.status ?? "started"),
         });
         break;
       case "error":
-        rows.push({ role: "error", text: item.message });
+        rows.push({ seq, role: "error", text: item.message });
         break;
       case "todo":
         rows.push({
+          seq,
           role: "note",
           text:
             "任务  " +
@@ -190,12 +197,10 @@ export class PaseoHost implements Host {
     return watchTimeline(this.client.agents.ref(id).timeline, receive, error);
   }
   async send(id: string, text: string, images: Photo[], mode: Behavior) {
-    await this.client.agents
-      .ref(id)
-      .send(text, {
-        activeTurnBehavior: mode,
-        ...(images.length ? { images } : {}),
-      });
+    await this.client.agents.ref(id).send(text, {
+      activeTurnBehavior: mode,
+      ...(images.length ? { images } : {}),
+    });
   }
   async create(provider: string, cwd: string) {
     const agent = await this.client.agents.create({
@@ -205,12 +210,10 @@ export class PaseoHost implements Host {
     return agent.id;
   }
   async answer(id: string, requestId: string, allow: boolean) {
-    await this.client.agents
-      .ref(id)
-      .respondToPermission({
-        requestId,
-        response: allow ? { behavior: "allow" } : { behavior: "deny" },
-      });
+    await this.client.agents.ref(id).respondToPermission({
+      requestId,
+      response: allow ? { behavior: "allow" } : { behavior: "deny" },
+    });
   }
   async close() {
     this.stopped = true;

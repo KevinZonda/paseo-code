@@ -1,23 +1,18 @@
-import { Chalk } from "chalk";
+import { currentTheme } from "./kimi.ts";
 import { stripVTControlCharacters } from "node:util";
 import {
-  Markdown,
   truncateToWidth,
   visibleWidth,
-  wrapTextWithAnsi,
   type Component,
-  type MarkdownTheme,
 } from "@moonshot-ai/pi-tui";
 import type { Agent, Line } from "./model.ts";
-
-const ink = new Chalk({ level: process.env.NO_COLOR !== undefined ? 0 : 3 });
-export const mint = ink.hex("#61D7BC"),
-  muted = ink.hex("#8294AA"),
-  gold = ink.hex("#F1BB72"),
-  ice = ink.hex("#A6C7FF"),
-  red = ink.hex("#FC8E92"),
-  bold = ink.bold;
-const selected = ink.bgHex("#173F42").hex("#92EFDD").bold;
+export const mint = (s: string) => currentTheme.fg("success", s),
+  muted = (s: string) => currentTheme.fg("textDim", s),
+  gold = (s: string) => currentTheme.fg("warning", s),
+  ice = (s: string) => currentTheme.fg("primary", s),
+  red = (s: string) => currentTheme.fg("error", s),
+  bold = (s: string) => currentTheme.boldFg("textStrong", s);
+const selected = (s: string) => currentTheme.boldFg("roleUser", s);
 export const safe = (s: string) =>
   stripVTControlCharacters(s)
     .replace(/\r\n?/g, "\n")
@@ -75,23 +70,6 @@ export function sidebar(agents: Agent[], id: string, w: number, h: number) {
     targets: targets.slice(start, start + h),
   };
 }
-const theme: MarkdownTheme = {
-  heading: mint.bold,
-  link: ice.underline,
-  linkUrl: muted,
-  code: gold,
-  codeBlock: ice,
-  codeBlockBorder: muted,
-  quote: ice,
-  quoteBorder: muted,
-  hr: muted,
-  listBullet: mint,
-  bold,
-  italic: ink.italic,
-  strikethrough: ink.strikethrough,
-  underline: ink.underline,
-};
-
 export const help: Line[] = [
   {
     role: "assistant",
@@ -101,7 +79,9 @@ export const help: Line[] = [
       "**Enter** 发送（运行中排队），**Shift+Enter** 换行，**Ctrl+V** 附加剪贴板图片。",
       "**PgUp / PgDn** 滚动，**Ctrl+C** 复制选区，**Ctrl+Q** 退出。",
       "**Alt+C** 复制最近一轮回复，**Alt+B** 复制最后一个代码块。两者均保留输入草稿。",
+      "**Ctrl+O** 展开或收起工具输出，**Ctrl+B** 隐藏或显示会话栏，**F2** 打开界面设置。",
       "## 命令",
+      "- `/settings` 调整工具、思考、复制和滚动，`/theme [auto|dark|light|主题名]` 切换主题",
       "- `/new provider/model [目录]` 新建会话，默认沿用当前工作目录",
       "- `/find 关键词` 按标题、路径或 ID 切换",
       "- `/steer 内容` 运行中追加，`/image` 添加截图，`/clear-images` 移除全部附件",
@@ -111,56 +91,3 @@ export const help: Line[] = [
     ].join("\n\n"),
   },
 ];
-
-export class Transcript implements Component {
-  private cache = new Map<string, Markdown>();
-  private rows: Line[] = [];
-  private rendered?: { w: number; lines: string[] };
-  set(rows: Line[]) {
-    if (this.rows === rows) return;
-    this.rows = rows;
-    this.rendered = undefined;
-    const keep = new Set(
-      rows.filter((r) => r.role === "assistant").map((r) => r.text),
-    );
-    for (const key of this.cache.keys())
-      if (!keep.has(key)) this.cache.delete(key);
-  }
-  invalidate() {
-    this.rendered = undefined;
-    this.cache.clear();
-  }
-  render(w: number) {
-    if (this.rendered?.w === w) return this.rendered.lines;
-    const width = Math.max(1, w - 4);
-    const lines: string[] = [];
-    for (const { role, text } of this.rows) {
-      if (role === "assistant") {
-        let md = this.cache.get(text);
-        if (!md) {
-          md = new Markdown(safe(text), 0, 0, theme);
-          this.cache.set(text, md);
-        }
-        lines.push("", mint.bold("PASEO"));
-        for (const line of md.render(width)) lines.push(line);
-      } else if (role === "user") {
-        lines.push("", ice.bold("你"));
-        for (const line of wrapTextWithAnsi(safe(text), width))
-          lines.push(line);
-      } else if (role === "tool") {
-        lines.push(muted("↳ " + flat(text)));
-      } else {
-        const color = role === "error" ? red : gold;
-        lines.push(
-          "",
-          ...wrapTextWithAnsi(safe(text), width).map((t) => color(t)),
-        );
-      }
-    }
-    this.rendered = {
-      w,
-      lines: lines.map((s) => clip("  " + s, w)).concat(""),
-    };
-    return this.rendered.lines;
-  }
-}

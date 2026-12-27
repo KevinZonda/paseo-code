@@ -14,10 +14,26 @@
       "@moonshot-ai/pi-tui/testing": [
         "./vendor/kimi/packages/pi-tui/test/virtual-terminal.ts"
       ],
-      "#/tui/i18n": ["./src/adapters/i18n.ts"],
+      "@moonshot-ai/pi-tui/dom": [
+        "./vendor/kimi/packages/pi-tui/src/dom/index.ts"
+      ],
+      "#/utils/paths": ["./src/adapters/environment.ts"],
+      "#/utils/readonly-bash": ["./src/adapters/environment.ts"],
+      "@moonshot-ai/agent-core-v2/_base/text/encoding": [
+        "./src/adapters/environment.ts"
+      ],
+      "@moonshot-ai/agent-core-v2/_base/utils/paths": [
+        "./src/adapters/environment.ts"
+      ],
+      "@moonshot-ai/kimi-code-product/skill-menu": [
+        "./src/adapters/environment.ts"
+      ],
+      "@moonshot-ai/kimi-code-sdk/lite": ["./src/adapters/environment.ts"],
       "#/native/native-require": ["./src/adapters/native.ts"],
-      "#/*": ["./vendor/kimi/apps/kimi-code/src/*"]
-    }
+      "#/*": ["./vendor/kimi/apps/kimi-code/src/*"],
+      "#/tui/tui-state": ["./src/adapters/types/tui/tui-state.d.ts"]
+    },
+    "rootDirs": ["./vendor/kimi/apps/kimi-code/src", "./src/adapters/types"]
   },
   "include": ["src", "tests"]
 }

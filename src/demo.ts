@@ -34,12 +34,30 @@ export class DemoHost implements Host {
         provider: "claude",
         kind: "tool",
         name: "Read",
-        description: "读取 README.md（仅演示）",
+        description: "查看项目的运行说明和快捷键（仅演示）",
+        detail: { type: "read", filePath: "README.md" },
       },
     ];
     this.history.set(first, [
       { role: "user", text: "怎么在终端中切换会话并保留草稿？" },
-      { role: "tool", text: "Read  ·  README.md  ·  completed" },
+      { role: "thinking", text: "检查会话切换和草稿保存逻辑。" },
+      {
+        role: "tool",
+        text: "Read",
+        tool: {
+          type: "tool_call",
+          callId: "demo-read",
+          name: "Read",
+          status: "completed",
+          error: null,
+          detail: {
+            type: "read",
+            filePath: "README.md",
+            content:
+              "Tab 切换到下一个会话。\nShift+Tab 切换到上一个会话。\n每个会话保留自己的草稿和图片。",
+          },
+        },
+      },
       {
         role: "assistant",
         text: "输入一段文字，按 **Tab** 切换会话，再按 **Shift+Tab** 返回。每个会话都有自己的编辑器和图片列表。\n\n```sh\nnpm start -- --demo\n```\n\n这是离线演示。可以试试发送消息、复制代码或处理第二个会话的审批。",
