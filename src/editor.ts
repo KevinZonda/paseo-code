@@ -1,7 +1,8 @@
 import { FileMentionProvider } from "#/tui/components/editor/file-mention-provider";
-import { CustomEditor } from "./kimi.ts";
-import type { TUI } from "@moonshot-ai/pi-tui";
+import type { Composer } from "./kimi.ts";
+import type { PromptHandover } from "#/tui/components/editor/prompt-input";
 const commands = [
+  ["resume", "浏览 Paseo 会话"],
   ["settings", "界面设置"],
   ["theme", "选择主题"],
   ["sidebar", "切换会话栏"],
@@ -27,17 +28,63 @@ class Commands extends FileMentionProvider {
     return super.getSuggestions(...params);
   }
 }
-export class Prompt extends CustomEditor {
-  constructor(ui: TUI) {
-    super(ui);
-    this.setAutocompleteProvider(new Commands(commands, "", null));
+
+// Kimi mounts its completion menu and image preview on one Composer. Transfer
+// the full paste registry and caret, not just the visible paste labels.
+export class Prompt {
+  private saved?: PromptHandover;
+  private active?: Composer;
+  private history: string[] = [];
+  attach(editor: Composer) {
+    this.active = editor;
+    editor.clearHistory();
+    editor.setText("");
+    if (this.saved) editor.takeOver(this.saved);
+    this.saved = undefined;
+    for (const entry of this.history) editor.addToHistory(entry);
   }
-  override handleInput(data: string) {
-    super.handleInput(data);
-    // Preserve leading ! even in pasted prompts. There is no local shell mode.
-    if (this.inputMode === "bash") {
-      this.setInputMode("prompt");
-      this.setText("!" + this.getExpandedText());
+  detach(editor: Composer, history: readonly string[]) {
+    this.saved = editor.handOver();
+    this.history = [...history].reverse();
+    this.active = undefined;
+  }
+  getText() {
+    return this.active?.getText() ?? this.saved?.draft.text ?? "";
+  }
+  append(suffix: string) {
+    if (!this.saved) return;
+    const text = this.saved.draft.text + suffix;
+    const lines = text.split("\n");
+    this.saved = {
+      ...this.saved,
+      draft: {
+        ...this.saved.draft,
+        text,
+        caret: { line: lines.length - 1, col: lines.at(-1)!.length },
+      },
+    };
+  }
+  setText(text: string) {
+    if (this.active) this.active.setText(text);
+    else if (this.saved) {
+      const lines = text.split("\n");
+      this.saved = {
+        ...this.saved,
+        draft: {
+          text,
+          caret: { line: lines.length - 1, col: lines.at(-1)!.length },
+          pastes: new Map(),
+        },
+      };
     }
   }
+}
+export function configureEditor(editor: Composer) {
+  editor.setAutocompleteProvider(new Commands(commands, "", null));
+  editor.onInputModeChange = (mode) => {
+    if (mode === "bash") {
+      editor.setInputMode("prompt");
+      editor.insertTextAtCursor("!");
+    }
+  };
 }

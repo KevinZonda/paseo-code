@@ -1,17 +1,12 @@
 import { currentTheme } from "./kimi.ts";
 import { stripVTControlCharacters } from "node:util";
-import {
-  truncateToWidth,
-  visibleWidth,
-  type Component,
-} from "@moonshot-ai/pi-tui";
+import { truncateToWidth, type Component } from "@moonshot-ai/pi-tui";
 import type { Agent, Line } from "./model.ts";
 export const mint = (s: string) => currentTheme.fg("success", s),
   muted = (s: string) => currentTheme.fg("textDim", s),
   gold = (s: string) => currentTheme.fg("warning", s),
   ice = (s: string) => currentTheme.fg("primary", s),
-  red = (s: string) => currentTheme.fg("error", s),
-  bold = (s: string) => currentTheme.boldFg("textStrong", s);
+  red = (s: string) => currentTheme.fg("error", s);
 const selected = (s: string) => currentTheme.boldFg("roleUser", s);
 export const safe = (s: string) =>
   stripVTControlCharacters(s)
@@ -24,10 +19,6 @@ export const row = (fn: (w: number) => string[]): Component => ({
   render: fn,
   invalidate() {},
 });
-export function bar(left: string, right: string, w: number) {
-  const gap = w - visibleWidth(left) - visibleWidth(right);
-  return gap > 0 ? left + " ".repeat(gap) + right : clip(left, w);
-}
 export function name(a: Agent) {
   return flat(a.title || a.id.slice(0, 10));
 }
@@ -75,7 +66,7 @@ export const help: Line[] = [
     role: "assistant",
     text: [
       "## Paseo TUI  ·  快捷键",
-      "**Tab / Shift+Tab** 切换会话，**Ctrl+P** 跳到待审批会话，**Ctrl+G** 处理当前请求。",
+      "**F3** 或 **/resume** 浏览会话，**Tab / Shift+Tab** 切换会话，**Ctrl+P** 跳到待审批会话，**Ctrl+N** 浏览通知，**Ctrl+G** 处理当前请求。",
       "**Enter** 发送（运行中排队），**Shift+Enter** 换行，**Ctrl+V** 附加剪贴板图片。",
       "**PgUp / PgDn** 滚动，**Ctrl+C** 复制选区，**Ctrl+Q** 退出。",
       "**Alt+C** 复制最近一轮回复，**Alt+B** 复制最后一个代码块。两者均保留输入草稿。",

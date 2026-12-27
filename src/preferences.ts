@@ -37,7 +37,7 @@ const defaults: Preferences = {
   theme: "auto",
   copyOnSelect: false,
   wheelScrollLines: "auto",
-  sidebar: true,
+  sidebar: false,
 };
 const file = () => join(getDataDir(), "settings.json");
 export function readSettings(onError?: (error: unknown) => void): Preferences {

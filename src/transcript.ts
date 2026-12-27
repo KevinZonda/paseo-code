@@ -1,10 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import {
-  ScrollView,
-  Text,
-  type Component,
-  type TuiAltScreen,
-} from "@moonshot-ai/pi-tui";
+import { Text, type Component, type TuiDomScreen } from "@moonshot-ai/pi-tui";
 import {
   AssistantMessageComponent,
   UserMessageComponent,
@@ -12,6 +7,8 @@ import {
   ToolCallComponent,
   TranscriptContainer,
   TranscriptView,
+  WelcomeComponent,
+  type TUIState,
 } from "./kimi.ts";
 import type { Line, Tool } from "./model.ts";
 import { red, gold, safe } from "./view.ts";
@@ -106,15 +103,16 @@ type Cached = { component: Component; line: Line };
 export class Transcript {
   readonly container: TranscriptContainer;
   readonly view: TranscriptView;
-  readonly scroll: ScrollView;
+  private welcome?: WelcomeComponent;
+  private welcomeKey = "";
   private cache = new Map<string, Cached>();
   private source?: Line[];
-  constructor(private ui: TuiAltScreen) {
-    const container = (this.container = new TranscriptContainer(1, 1, ui));
-    const view = (this.view = new TranscriptView(container));
-    const scroll = view.children.find((child) => child instanceof ScrollView);
-    if (!scroll) throw Error("Kimi transcript scroll view missing");
-    this.scroll = scroll;
+  constructor(
+    private ui: TuiDomScreen,
+    private state: TUIState,
+  ) {
+    const container = (this.container = state.transcriptContainer);
+    const view = (this.view = state.transcriptView!);
     container.setHost({
       withScrollAnchor: (toggle) => view.withAnchoredScroll(toggle),
       withBottomAnchor: (toggle, removed) =>
@@ -122,9 +120,6 @@ export class Transcript {
       viewportRows: () => view.viewportRows,
       track: () => {},
       foldingChanged: () => ui.requestRender(),
-    });
-    ui.addLayoutEffect(() => {
-      if (view.updateStickyMessage()) ui.requestRender();
     });
   }
   private make(line: Line, cwd?: string): Component {
@@ -142,8 +137,16 @@ export class Transcript {
     }
     return new Text((line.role === "error" ? red : gold)(text), 1, 0);
   }
-  set(rows: Line[], cwd?: string) {
-    if (this.source === rows) return;
+  set(rows: Line[], cwd?: string, showWelcome = false) {
+    const app = this.state.appState;
+    const key = showWelcome
+      ? JSON.stringify([app.sessionId, app.model, app.workDir])
+      : "";
+    if (this.source === rows && key === this.welcomeKey) return;
+    if (key !== this.welcomeKey) {
+      this.welcome = key ? new WelcomeComponent(app) : undefined;
+      this.welcomeKey = key;
+    }
     this.source = rows;
     const next = new Map<string, Cached>();
     for (const [i, line] of rows.entries()) {
@@ -160,9 +163,10 @@ export class Transcript {
       if (next.get(key) !== item && item.component instanceof ToolCallComponent)
         item.component.dispose();
     this.cache = next;
-    this.container.replaceChildren(
-      Array.from(next.values(), (v) => v.component),
-    );
+    this.container.replaceChildren([
+      ...(this.welcome ? [this.welcome] : []),
+      ...Array.from(next.values(), (v) => v.component),
+    ]);
   }
   clear() {
     this.set([]);

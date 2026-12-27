@@ -31,3 +31,49 @@ export function isKimiError(_error: unknown): _error is {
 } {
   return false;
 }
+
+export function effectiveModelAlias(
+  model: import("@moonshot-ai/kimi-code-sdk").ModelAlias,
+) {
+  return model;
+}
+export function abbreviateHome(path: string) {
+  const child = homeRelativePath(path, homedir());
+  return child === undefined ? path : join("~", child);
+}
+export function formatSessionLabel({
+  title,
+}: {
+  title: string;
+  metadata?: unknown;
+}) {
+  return title;
+}
+
+export type {
+  ModelAlias,
+  ThinkingEffort,
+  PermissionMode,
+} from "@moonshot-ai/kimi-code-sdk";
+export type SessionStatus = Pick<
+  import("#/tui/types").AppState,
+  | "model"
+  | "thinkingEffort"
+  | "contextUsage"
+  | "contextTokens"
+  | "maxContextTokens"
+  | "planMode"
+  | "towerMode"
+> & { permission: string };
+export const PRODUCT_NAME = "Paseo";
+export const DEFAULT_OAUTH_PROVIDER_NAME = "paseo";
+export const OAUTH_LOGIN_REQUIRED_CODE = "not-applicable";
+export const getCacheDir = () => join(getDataDir(), "cache");
+// The Kimi daemon upload path is never used. Paseo sends image bytes directly.
+export function buildDaemonFileUrl(_id: string): string {
+  throw Error("Kimi uploads unavailable");
+}
+export function buildMediaPathTag(_kind: string, _path: string): string {
+  throw Error("Kimi uploads unavailable");
+}
+export const formatDuration = (seconds: number) => Math.round(seconds) + "s";

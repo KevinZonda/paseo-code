@@ -1,8 +1,9 @@
 import {
   ProcessTerminal,
+  getImageDimensions,
   type Component,
   HStack,
-  TuiAltScreen,
+  TuiDomScreen,
   VStack,
   matchesKey,
   type Terminal,
@@ -17,22 +18,7 @@ import {
   type Line,
   type Photo,
 } from "./model.ts";
-import {
-  bar,
-  bold,
-  clip,
-  dot,
-  flat,
-  gold,
-  help,
-  ice,
-  mint,
-  muted,
-  name,
-  red,
-  row,
-  sidebar,
-} from "./view.ts";
+import { flat, help, mint, name, row, sidebar } from "./view.ts";
 
 import { approvalDisplay, requestText } from "./approval.ts";
 import {
@@ -40,10 +26,16 @@ import {
   setMarkdownRenderRequester,
 } from "#/tui/utils/markdown-options";
 import { Transcript } from "./transcript.ts";
-import { Prompt } from "./editor.ts";
+import { createShell, syncSession } from "./shell.ts";
+import { Prompt, configureEditor } from "./editor.ts";
 import {
   MoonLoader,
+  ActivityPaneComponent,
+  type Composer,
+  type TUIState,
+  setEditorSlot,
   ApprovalPanelComponent,
+  SessionPickerComponent,
   setLocale,
   currentTheme,
   installTerminalThemeTracking,
@@ -59,22 +51,21 @@ import {
 
 interface Draft {
   editor: Prompt;
-  photos: Photo[];
+  photos: { placeholder: string; id: number; image: Photo }[];
   busy: boolean;
 }
 
-const fill = { basis: 0, grow: 1, minSize: 1 };
-const fixed = { shrink: 0 };
 const blank: Line[] = [{ role: "note", text: "尚无消息，输入内容开始对话。" }];
 const waiting = (text: string): Line[] => [{ role: "note", text }];
 
 export class App {
-  readonly ui: TuiAltScreen;
+  readonly ui: TuiDomScreen;
+  private state: TUIState;
+  private editor: Composer;
   private transcript: Transcript;
-  private get scroll() {
-    return this.transcript.scroll;
-  }
-  private input = new VStack();
+  private queueStop?: () => void;
+  private side?: Component;
+  private queue: string[] = [];
   private panel?: Component;
   private settings: Preferences;
   private detected: "dark" | "light" = "dark";
@@ -105,32 +96,43 @@ export class App {
     private clipIO = clipboard,
   ) {
     setLocale("zh");
-    this.ui = new TuiAltScreen(terminal, true, undefined, {
-      copyOnSelect: false,
-      copySelection: async (text) => {
-        try {
-          await this.clipIO.copy(text);
-          return true;
-        } catch (e) {
-          return errorText(e);
-        }
-      },
+    let warning: unknown;
+    this.settings = readSettings((e) => {
+      warning = e;
     });
-    this.transcript = new Transcript(this.ui);
-    this.settings = readSettings(this.error);
-    const content = new VStack([
-      { component: row((w) => [clip(this.heading(), w)]), ...fixed },
-      { component: this.transcript.view, ...fill },
-      { component: row((w) => [clip("  " + this.status(), w)]), ...fixed },
-      { component: this.input, ...fixed },
-    ]);
+    const shell = createShell(terminal, this.settings);
+    this.ui = shell.ui;
+    this.state = shell.state;
+    this.editor = shell.editor;
+    this.transcript = new Transcript(this.ui, this.state);
+    configureEditor(this.editor);
+    this.state.notifyPanel.onReturnFocus = (key) => {
+      this.ui.setFocus(this.editor);
+      if (key && !this.key(key)) this.editor.typeKey(key);
+      this.ui.requestRender();
+    };
+    this.editor.onCtrlD = () => this.quit();
+    this.editor.onToggleToolExpand = () => {
+      this.transcript.container.toggleToolOutputExpansion();
+    };
+    this.editor.onPasteImage = async () => {
+      await this.photo();
+      return true;
+    };
+    this.editor.onSubmit = (text) => {
+      if (this.panel || this.draft().busy) return;
+      this.editor.addToHistory(text);
+      void this.submit(text);
+    };
+    this.draft().editor.attach(this.editor);
+    if (warning) this.error(warning);
     let targets: (string | undefined)[] = [];
     const side = row((w) => {
       const pane = sidebar(
         this.agents,
         this.id,
         w,
-        Math.max(1, terminal.rows - 2),
+        Math.max(1, this.transcript.view.viewportRows || terminal.rows - 6),
       );
       targets = pane.targets;
       return pane.lines;
@@ -146,24 +148,8 @@ export class App {
         return { handled: true };
       }
     };
-    this.ui.setLayoutRoot(
-      new VStack([
-        { component: row((w) => [this.header(w)]), ...fixed },
-        {
-          component: new HStack([
-            {
-              component: side,
-              basis: 29,
-              shrink: 0,
-              visible: (v) => this.settings.sidebar && v.width >= 88,
-            },
-            { component: content, ...fill },
-          ]),
-          ...fill,
-        },
-        { component: row((w) => [clip(this.footer(), w)]), ...fixed },
-      ]),
-    );
+    this.side = side;
+    if (this.settings.sidebar) this.layoutSidebar();
     this.ui.addInputListener((data) =>
       this.key(data) ? { consume: true } : undefined,
     );
@@ -176,115 +162,154 @@ export class App {
   private draft() {
     let draft = this.drafts.get(this.id);
     if (!draft) {
-      const editor = new Prompt(this.ui);
-      editor.onCtrlD = () => this.quit();
-      editor.onToggleToolExpand = () => {
-        this.transcript.container.toggleToolOutputExpansion();
-      };
-      editor.onPasteImage = async () => {
-        await this.photo();
-        return true;
-      };
-      draft = { editor, photos: [], busy: false };
       const id = this.id;
-      editor.onSubmit = (text) => {
-        if (id === this.id && !this.panel && !draft?.busy) {
-          editor.addToHistory(text);
-          void this.submit(text);
-        }
-      };
+      draft = { editor: new Prompt(), photos: [], busy: false };
       this.drafts.set(id, draft);
     }
     return draft;
   }
-  private header(w: number) {
+  private layoutSidebar() {
+    const root = this.ui.getLayoutRoot();
+    const dock = this.state.dockContainer;
+    if (!(root instanceof VStack) || !dock || !this.side) return;
+    const transcript = this.transcript.view;
+    // Keep Kimi's root identity, layout effects, scroll tracking and dock.
+    root.clear();
+    root.addChild(
+      this.settings.sidebar
+        ? new HStack([
+            {
+              component: this.side,
+              basis: 29,
+              shrink: 0,
+              visible: (v) => v.width >= 88,
+            },
+            { component: transcript, basis: 0, grow: 1, minSize: 1 },
+          ])
+        : transcript,
+      { basis: 0, grow: 1, shrink: 1, minSize: 1 },
+    );
+    root.addChild(dock, { basis: "auto", grow: 0, shrink: 1, minSize: 1 });
+    this.ui.requestRender(true);
+  }
+  private refreshHint() {
+    const a = this.active;
     const state = this.host.state();
-    const pending = this.agents.filter(
-      (a) => a.pendingPermissions.length,
-    ).length;
     const status =
       state === "connected"
-        ? mint("● 已连接")
+        ? "已连接"
         : state === "demo"
-          ? gold("◈ 离线演示")
-          : gold("○ " + state);
-    const running = this.agents.filter((a) => a.status === "running").length;
-    return bar(
-      " " + currentTheme.boldFg("primary", "PASEO") + muted("  /  ") + status,
-      muted(this.agents.length + " 个会话   ") +
-        mint(running + " 运行中   ") +
-        gold(pending + " 待审批  "),
-      w,
+          ? "离线演示"
+          : flat(state);
+    const parts = [status, a ? name(a) : "Paseo"];
+
+    this.state.footer.setTransientHint(this.notice ? flat(this.notice) : null);
+    this.state.footer.setWarningHint(
+      this.showingHelp ? "Esc 返回对话" : parts.join(" · "),
     );
   }
-  private heading() {
-    const a = this.active;
-    return a
-      ? "  " +
-          dot(a) +
-          " " +
-          bold(name(a)) +
-          "   " +
-          muted(
-            flat(a.provider + " / " + (a.model ?? "默认")) +
-              "  ·  " +
-              flat(a.cwd),
-          )
-      : "  " + bold("工作区");
-  }
-  private footer() {
-    if (this.approval)
-      return gold(
-        "  Y 允许一次    N 拒绝    Esc 返回    PgUp/PgDn 查看完整请求",
+  private refreshDock() {
+    const {
+      activityContainer,
+      queueContainer,
+      queuePane,
+      notifyPanelContainer,
+      notifyPanel,
+    } = this.state;
+    const running = this.active?.status === "running";
+    if (running && !this.loader) {
+      this.loader = new MoonLoader(this.ui, "moon", mint, "运行中");
+      this.state.activitySpinner = { instance: this.loader, style: "moon" };
+      activityContainer.addChild(
+        new ActivityPaneComponent({
+          mode: "waiting",
+          spinner: this.loader,
+          tip: "/steer 追加消息",
+        }),
       );
-    if (this.panel) return muted("  Paseo  /  界面设置     保存到本机");
-    if (this.terminal.columns < 78)
-      return muted(" Tab 切换  F1 帮助  Ctrl+Q 退出  Ctrl+G 审批");
-    return muted(
-      "  Tab 切换   Ctrl+P 待审批   Ctrl+G 审批   Ctrl+V 图片   Ctrl+O 折叠   F2 设置   F1 帮助   Ctrl+Q 退出",
-    );
-  }
-  private status() {
-    const d = this.draft(),
-      a = this.active;
-    const photos = d.photos.length
-      ? ice("图片 × " + d.photos.length + "   ")
-      : "";
-    if (this.panel) return this.quitArmed ? gold(this.notice) : "";
-    if (this.notice) return photos + gold(flat(this.notice));
-    if (d.busy) return photos + muted("处理中…");
-    if (this.showingHelp) return muted("Esc 返回对话");
-    if (a?.pendingPermissions.length)
-      return photos + gold("◆ 有待处理请求 · Ctrl+G 查看");
-    return (
-      photos +
-      muted(
-        a?.status === "running"
-          ? (this.loader?.renderInline() ?? "运行中") +
-              "   Enter 排队   /steer 追加"
-          : "Enter 发送   Shift+Enter 换行   /help 命令",
-      )
-    );
+    } else if (!running && this.loader) {
+      activityContainer.clear();
+      this.loader.dispose();
+      this.loader = undefined;
+      this.state.activitySpinner = null;
+    }
+    this.state.queuedMessages = this.queue.map((text) => ({
+      text: flat(text),
+    }));
+    queuePane.setOptions({
+      messages: this.state.queuedMessages,
+      isCompacting: false,
+      isStreaming: running,
+      canSteerImmediately: false,
+    });
+    if (this.queue.length && !queueContainer.children.length)
+      queueContainer.addChild(queuePane);
+    if (!this.queue.length) queueContainer.clear();
+    const pending = this.active?.pendingPermissions[0];
+    if (pending && !this.approval) {
+      notifyPanel.upsert({
+        id: "permission",
+        agentId: this.id,
+        agentName: "Paseo",
+        time: Date.now(),
+        text: "Ctrl+G 审批 · " + flat(pending.title || pending.name),
+      });
+      if (!notifyPanelContainer.children.length)
+        notifyPanelContainer.addChild(notifyPanel);
+    } else {
+      if (notifyPanel.focused) this.ui.setFocus(this.panel ?? this.editor);
+      notifyPanel.remove("permission");
+      notifyPanelContainer.clear();
+    }
+    this.refreshHint();
   }
   private notify = (msg: string) => {
     if (this.stopped) return;
     clearTimeout(this.clearTimer);
     this.notice = msg;
+    this.refreshHint();
     this.ui.requestRender();
     this.clearTimer = setTimeout(() => {
       this.notice = "";
       this.quitArmed = false;
+      this.refreshHint();
       this.ui.requestRender();
     }, 4500);
   };
   private error = (e: unknown) => this.notify(errorText(e));
   private showPanel(panel?: Component) {
+    if (this.panel instanceof SessionPickerComponent) this.panel.dispose();
+    if (!(panel instanceof ApprovalPanelComponent))
+      this.state.livePane.pendingApproval = null;
     this.panel = panel;
-    this.input.clear();
-    const view = panel ?? this.draft().editor;
-    this.input.addChild(view);
+    const view = panel ?? this.editor;
+    setEditorSlot(this.state, view);
     this.ui.setFocus(view);
     this.ui.requestRender();
+  }
+  private sessions() {
+    this.showPanel(
+      new SessionPickerComponent({
+        sessions: this.agents.map((a) => ({
+          id: a.id,
+          title: name(a),
+          work_dir: flat(a.cwd),
+          updated_at: a.updatedAt ? Date.parse(a.updatedAt) : 0,
+        })),
+        loading: false,
+        currentSessionId: this.id,
+        scope: "all",
+        showTabs: false,
+        layout: { maxBodyRows: Math.max(3, this.terminal.rows - 11) },
+        requestRender: () => this.ui.requestRender(),
+        onSelect: ({ id }) => {
+          this.showPanel();
+          if (this.agents.some((a) => a.id === id)) this.select(id);
+          else this.notify("会话已关闭");
+        },
+        onCancel: () => this.showPanel(),
+      }),
+    );
   }
   private menu(section = "") {
     this.showPanel(
@@ -309,7 +334,10 @@ export class App {
       const palette = await paletteFor(next.theme, this.detected);
       if (this.stopped) return;
       if (patch) saveSettings(next);
+      const changed = this.settings.sidebar !== next.sidebar;
       this.settings = next;
+      if (changed) this.layoutSidebar();
+      syncSession(this.state, this.active, next);
       currentTheme.setPalette(
         next.theme === "auto" ? getBuiltInPalette(this.detected) : palette,
       );
@@ -326,7 +354,8 @@ export class App {
   }
   private redraw() {
     this.transcript.container.invalidate();
-    for (const d of this.drafts.values()) d.editor.invalidate();
+    this.editor.invalidate();
+    this.state.footer.invalidate();
     this.panel?.invalidate();
     this.ui.requestRender(true);
   }
@@ -334,7 +363,7 @@ export class App {
     this.approval = undefined;
     this.showPanel();
     this.display();
-    this.scroll.scrollToEnd();
+    this.ui.scrollToBottom();
   }
   private answer(id: string, requestId: string, allow: boolean) {
     const p = this.active?.pendingPermissions.find((p) => p.id === requestId);
@@ -360,22 +389,24 @@ export class App {
     const id = this.id;
     this.approval = p.id;
     this.showingHelp = false;
+    const request: NonNullable<TUIState["livePane"]["pendingApproval"]> = {
+      data: {
+        id: p.id,
+        tool_call_id: p.id,
+        tool_name: flat(p.name),
+        action: flat(p.name),
+        description: "审批请求 · " + flat(p.title || p.name),
+        display: approvalDisplay(p),
+        choices: [
+          { label: "允许一次", response: "approved" },
+          { label: "拒绝", response: "rejected" },
+        ],
+      },
+    };
+    this.state.livePane.pendingApproval = request;
     this.showPanel(
       new ApprovalPanelComponent(
-        {
-          data: {
-            id: p.id,
-            tool_call_id: p.id,
-            tool_name: flat(p.name),
-            action: flat(p.name),
-            description: "审批请求 · " + flat(p.title || p.name),
-            display: approvalDisplay(p),
-            choices: [
-              { label: "允许一次", response: "approved" },
-              { label: "拒绝", response: "rejected" },
-            ],
-          },
-        },
+        request,
         ({ response }) => {
           if (response === "approved" || response === "rejected")
             this.answer(id, p.id, response === "approved");
@@ -387,35 +418,39 @@ export class App {
       ),
     );
     this.display();
-    this.scroll.scrollTo(0, { disableFollow: true });
+    this.ui.scrollToTop();
   }
   private display() {
-    if (this.active?.status === "running")
-      this.loader ??= new MoonLoader(this.ui, "moon", mint, "运行中");
-    else {
-      this.loader?.dispose();
-      this.loader = undefined;
-    }
+    syncSession(this.state, this.active, this.settings);
     const p = this.active?.pendingPermissions.find(
       (p) => p.id === this.approval,
     );
     if (this.approval && !p) {
       this.approval = undefined;
       this.showPanel();
-      this.scroll.scrollToEnd();
+      this.ui.scrollToBottom();
     }
     this.transcript.set(
       p ? waiting(requestText(p)) : this.showingHelp ? help : this.rows,
       this.active?.cwd,
+      !p && !this.showingHelp,
     );
+    this.refreshDock();
     this.ui.requestRender();
   }
   private select(id: string, force = false) {
     if (this.stopped || (!force && id === this.id)) return;
     this.preferred = undefined;
     this.unsubscribe?.();
+    this.queueStop?.();
+    this.queueStop = undefined;
+    this.queue = [];
     this.transcript.clear();
+    this.draft().editor.detach(this.editor, this.state.promptHistory.entries);
     this.id = id;
+    this.draft().editor.attach(this.editor);
+    this.state.notifyPanel.clearUpdates();
+
     this.showingHelp = false;
     this.approval = undefined;
     this.notice = "";
@@ -426,7 +461,20 @@ export class App {
     );
     this.showPanel();
     this.display();
-    this.scroll.scrollToEnd();
+    this.ui.scrollToBottom();
+    if (id)
+      this.queueStop = this.host.watchQueue?.(
+        id,
+        (items) => {
+          if (this.stopped || id !== this.id) return;
+          this.queue = items;
+          this.refreshDock();
+          this.ui.requestRender();
+        },
+        (e) => {
+          if (!this.stopped && this.id === id) this.error(e);
+        },
+      );
     if (id)
       this.unsubscribe = this.host.watch(
         id,
@@ -485,8 +533,15 @@ export class App {
       }
       return false;
     }
+    if (this.state.notifyPanel.focused && !matchesKey(data, "ctrl+g"))
+      return false;
+    if (matchesKey(data, "ctrl+n") && this.state.notifyPanel.canFocus()) {
+      this.ui.setFocus(this.state.notifyPanel);
+      this.ui.requestRender();
+      return true;
+    }
     if (
-      this.draft().editor.isShowingAutocomplete() &&
+      this.editor.isShowingAutocomplete() &&
       (matchesKey(data, "escape") ||
         matchesKey(data, "tab") ||
         matchesKey(data, "shift+tab"))
@@ -495,8 +550,12 @@ export class App {
     if (matchesKey(data, "escape") || matchesKey(data, "f1")) {
       this.showingHelp = !this.showingHelp && matchesKey(data, "f1");
       this.display();
-      if (this.showingHelp) this.scroll.scrollTo(0, { disableFollow: true });
-      else this.scroll.scrollToEnd();
+      if (this.showingHelp) this.ui.scrollToTop();
+      else this.ui.scrollToBottom();
+      return true;
+    }
+    if (matchesKey(data, "f3")) {
+      this.sessions();
       return true;
     }
     if (matchesKey(data, "f2")) {
@@ -534,7 +593,7 @@ export class App {
       void this.copy(matchesKey(data, "alt+b")).catch(this.error);
       return true;
     }
-    if (matchesKey(data, "ctrl+v")) {
+    if (process.platform === "win32" && matchesKey(data, "ctrl+v")) {
       void this.photo();
       return true;
     }
@@ -543,7 +602,7 @@ export class App {
   }
   private quit() {
     const unsaved = [...this.drafts.values()].some(
-      (d) => d.busy || d.photos.length || d.editor.getText(),
+      (d) => d.busy || d.editor.getText(),
     );
     if (unsaved && !this.quitArmed) {
       this.quitArmed = true;
@@ -558,7 +617,19 @@ export class App {
     }
     d.busy = true;
     try {
-      d.photos.push(await this.clipIO.image());
+      const image = await this.clipIO.image();
+      if (this.stopped) return;
+      const size = getImageDimensions(image.data, image.mimeType);
+      const media = this.state.imageStore.addImage(
+        Buffer.from(image.data, "base64"),
+        image.mimeType,
+        size?.widthPx ?? 0,
+        size?.heightPx ?? 0,
+      );
+      d.photos.push({ id: media.id, placeholder: media.placeholder, image });
+      if (d === this.draft())
+        this.editor.insertTextAtCursor(media.placeholder + " ");
+      else d.editor.append(media.placeholder + " ");
       if (d === this.draft()) this.notify("已附加图片 · /clear-images 移除");
     } catch (e) {
       this.error(e);
@@ -573,13 +644,31 @@ export class App {
     if (!content) throw Error("没有可复制的内容");
     this.notify(await this.clipIO.copy(content));
   }
-  private async submit(raw: string) {
+  private clearImages(d: Draft) {
+    this.state.imageStore.removeMany(d.photos.map((p) => p.id));
+    d.photos = [];
+  }
+  private async submit(input: string) {
     const d = this.draft(),
       id = this.id;
-    if (!raw && !d.photos.length) return;
+    const photos = d.photos.filter((p) => input.includes(p.placeholder));
+    for (const p of d.photos)
+      if (!photos.includes(p)) this.state.imageStore.remove(p.id);
+    d.photos = photos;
+    const raw = photos
+      .reduce((text, p) => text.replaceAll(p.placeholder, ""), input)
+      .trim();
+    if (!raw && !photos.length) {
+      this.clearImages(d);
+      return;
+    }
     this.notice = "";
     const [cmd, ...args] = raw.trimEnd().split(/\s+/);
     try {
+      if (cmd === "/sessions" || cmd === "/resume") {
+        this.sessions();
+        return;
+      }
       if (cmd === "/settings") {
         this.menu();
         return;
@@ -600,7 +689,7 @@ export class App {
       if (raw === "/help") {
         this.showingHelp = true;
         this.display();
-        this.scroll.scrollTo(0, { disableFollow: true });
+        this.ui.scrollToTop();
         return;
       }
       if (raw === "/refresh") {
@@ -616,7 +705,7 @@ export class App {
         return;
       }
       if (raw === "/clear-images") {
-        d.photos = [];
+        this.clearImages(d);
         this.notify("图片已移除");
         return;
       }
@@ -659,25 +748,29 @@ export class App {
       await this.host.send(
         id,
         text,
-        d.photos,
+        photos.map((p) => p.image),
         cmd === "/steer" ? "steer" : "queue",
       );
-      d.photos = [];
+      this.clearImages(d);
       if (id === this.id) {
-        this.scroll.scrollToEnd();
+        this.ui.scrollToBottom();
         this.notify("已提交");
       }
     } catch (e) {
-      if (!["/copy", "/code"].includes(raw)) d.editor.setText(raw);
+      if (!["/copy", "/code"].includes(raw)) d.editor.setText(input);
       this.error(e);
     } finally {
+      // A local command may have consumed an otherwise unsent attachment.
+      if (photos.length && !d.editor.getText() && d.photos === photos)
+        d.editor.setText(photos.map((p) => p.placeholder).join(" ") + " ");
       d.busy = false;
-      if (!this.stopped) this.ui.requestRender();
+      if (!this.stopped) {
+        this.refreshHint();
+        this.ui.requestRender();
+      }
     }
   }
   async start() {
-    setMarkdownAltScreenActive(true);
-    setMarkdownRenderRequester(() => this.ui.requestRender());
     this.ui.start();
     try {
       await this.updateSettings();
@@ -701,6 +794,7 @@ export class App {
       const state = this.host.state();
       if (state !== this.lastState) {
         this.lastState = state;
+        this.refreshHint();
         this.ui.requestRender();
       }
     }, 750);
@@ -729,7 +823,11 @@ export class App {
     setMarkdownAltScreenActive(false);
     setMarkdownRenderRequester(() => {});
     this.stopTracking?.();
+    if (this.panel instanceof SessionPickerComponent) this.panel.dispose();
+    this.state.imageStore.clear();
     this.loader?.dispose();
+    this.state.footer.dispose();
+    this.queueStop?.();
     this.transcript.clear();
     this.ui.stop({ preserveScreen: true });
     this.unsubscribe?.();

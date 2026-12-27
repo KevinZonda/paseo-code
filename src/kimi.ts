@@ -24,3 +24,16 @@ export {
 } from "#/tui/theme";
 export { listCustomThemesSync } from "#/tui/theme/custom-theme-loader";
 export { installTerminalThemeTracking } from "#/tui/utils/terminal-theme";
+
+export {
+  createTUIState,
+  mountFooter,
+  setEditorSlot,
+  type TUIState,
+} from "#/tui/tui-state";
+export { WelcomeComponent } from "#/tui/components/chrome/welcome";
+export { Composer } from "#/tui/components/editor/composer";
+
+export { SessionPickerComponent } from "#/tui/components/dialogs/session-picker";
+
+export { ActivityPaneComponent } from "#/tui/components/panes/activity-pane";

@@ -31,7 +31,11 @@
       "@moonshot-ai/kimi-code-sdk/lite": ["./src/adapters/environment.ts"],
       "#/native/native-require": ["./src/adapters/native.ts"],
       "#/*": ["./vendor/kimi/apps/kimi-code/src/*"],
-      "#/tui/tui-state": ["./src/adapters/types/tui/tui-state.d.ts"]
+      "#/migration/index": ["./src/adapters/environment.ts"],
+      "#/tui/i18n": ["./src/adapters/locale.ts"],
+      "#/tui/constant/tips": ["./src/adapters/tips.ts"],
+      "#/constant/app": ["./src/adapters/environment.ts"],
+      "@moonshot-ai/kimi-code-account": ["./src/adapters/environment.ts"]
     },
     "rootDirs": ["./vendor/kimi/apps/kimi-code/src", "./src/adapters/types"]
   },

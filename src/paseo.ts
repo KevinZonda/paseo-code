@@ -189,6 +189,23 @@ export class PaseoHost implements Host {
       error,
     });
   }
+  watchQueue(
+    id: string,
+    receive: (items: string[]) => void,
+    onError: (e: unknown) => void,
+  ) {
+    return this.client.agents
+      .ref(id)
+      .queue.subscribe(
+        ({ items }) =>
+          receive(
+            items.map(
+              (item) => (item.held ? "[暂停] " : "") + (item.text || "[附件]"),
+            ),
+          ),
+        { onError },
+      );
+  }
   watch(
     id: string,
     receive: (rows: Line[]) => void,

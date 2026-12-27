@@ -14,6 +14,7 @@ export class DemoHost implements Host {
       provider,
       model,
       status: "idle",
+      updatedAt: new Date().toISOString(),
       pendingPermissions: [],
     });
     this.history.set(id, []);
@@ -60,7 +61,7 @@ export class DemoHost implements Host {
       },
       {
         role: "assistant",
-        text: "输入一段文字，按 **Tab** 切换会话，再按 **Shift+Tab** 返回。每个会话都有自己的编辑器和图片列表。\n\n```sh\nnpm start -- --demo\n```\n\n这是离线演示。可以试试发送消息、复制代码或处理第二个会话的审批。",
+        text: "输入一段文字，按 **Tab** 切换会话，再按 **Shift+Tab** 返回。每个会话都保留独立的草稿和图片。\n\n```sh\nnpm start -- --demo\n```\n\n这是离线演示。可以试试发送消息、复制代码或处理第二个会话的审批。",
       },
     ]);
   }

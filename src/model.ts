@@ -12,6 +12,8 @@ export type Agent = Pick<
   | "provider"
   | "model"
   | "status"
+  | "updatedAt"
+  | "lastUsage"
   | "pendingPermissions"
 >;
 export type Photo = NonNullable<PaseoAgentSendOptions["images"]>[number];
@@ -30,6 +32,11 @@ export type Listener = (agents: Agent[]) => void;
 export interface Host {
   state(): string;
   connect(list: Listener, error: (e: unknown) => void): Promise<void>;
+  watchQueue?(
+    id: string,
+    receive: (items: string[]) => void,
+    error: (e: unknown) => void,
+  ): () => void;
   watch(
     id: string,
     receive: (rows: Line[]) => void,

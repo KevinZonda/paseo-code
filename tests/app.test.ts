@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
+import { TuiDomScreen } from "@moonshot-ai/pi-tui";
+import { Composer } from "../src/kimi.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
 import { DemoHost } from "../src/demo.ts";
@@ -40,7 +42,7 @@ class Fake extends DemoHost {
   }
 }
 async function fixture() {
-  const term = new VirtualTerminal(106, 26, { matchVisibleWidth: true }),
+  const term = new VirtualTerminal(106, 32, { matchVisibleWidth: true }),
     host = new Fake();
   const copied: string[] = [];
   const app = new App(term, host, () => {}, {
@@ -48,7 +50,10 @@ async function fixture() {
       copied.push(text);
       return "已复制";
     },
-    image: async () => ({ data: "AQ==", mimeType: "image/png" }),
+    image: async () => ({
+      data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+      mimeType: "image/png",
+    }),
   });
   await app.start();
   const key = (k: string) => term.sendInput(k);
@@ -62,10 +67,15 @@ async function fixture() {
 test("responsive layout, help and terminal restoration", async () => {
   const { app, term, key, view } = await fixture();
   try {
+    assert.ok(app.ui instanceof TuiDomScreen);
+    assert.ok(app.ui.getFocusedComponent() instanceof Composer);
     const screen = await view();
     if (process.env.PREVIEW) console.log(screen);
     assert.match(screen, /终端输入与剪贴板/);
-    assert.match(screen, /离线草稿/);
+    assert.match(screen, /欢迎使用 Paseo/);
+    assert.doesNotMatch(screen, /离线草稿/);
+    key("\x02");
+    assert.match(await view(), /离线草稿/);
     assert.match(screen, /怎么在终端/);
     assert.ok(term.isAlternateScreen());
     term.resize(58, 18);
@@ -122,7 +132,12 @@ test("failed send restores original text and photo and permits steer retry", asy
         id: "1",
         text: "请补充测试",
         mode: "steer",
-        images: [{ data: "AQ==", mimeType: "image/png" }],
+        images: [
+          {
+            data: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+            mimeType: "image/png",
+          },
+        ],
       },
     ]);
   } finally {
@@ -205,14 +220,14 @@ test("settings picker and theme changes persist, with drafts intact", async () =
     await view();
     assert.equal(readSettings().toolCallDensity, "balanced");
     key("\x02");
-    assert.doesNotMatch(await view(), /离线草稿/);
+    assert.match(await view(), /离线草稿/);
     assert.equal(host.sent.length, 0);
   } finally {
     await app.stop();
   }
   const again = await fixture();
   try {
-    assert.doesNotMatch(await again.view(), /离线草稿/);
+    assert.match(await again.view(), /离线草稿/);
     assert.deepEqual(currentTheme.palette, getBuiltInPalette("light"));
   } finally {
     await again.app.stop();
@@ -317,4 +332,133 @@ test("Paseo tool statuses, text sanitizing and diffs survive conversion", () => 
     old_string: "a",
     new_string: "b",
   });
+});
+
+test("Kimi session picker switches between independent composer drafts", async () => {
+  const { app, key, view, paste, host } = await fixture();
+  try {
+    paste("当前草稿");
+    key("\x1bOR");
+    assert.match(await view(), /离线草稿/);
+    key("\x1b[B");
+    key("\r");
+    await view();
+    assert.doesNotMatch(await view(), /当前草稿/);
+    key("\x1b[Z");
+    assert.match(await view(), /当前草稿/);
+    assert.equal(host.sent.length, 0);
+  } finally {
+    await app.stop();
+  }
+});
+test("Composer represents a clipboard image inline and sends only attached images", async () => {
+  const { app, key, view, paste, host } = await fixture();
+  try {
+    key("\x16");
+    assert.match(await view(), /image #1.*1×1/);
+    key("\t");
+    paste("无图");
+    key("\r");
+    await view();
+    key("\x1b[Z");
+    paste("检查图片");
+    key("\r");
+    await view();
+    assert.deepEqual(
+      host.sent.map((s) => [s.id, s.text, s.images.length]),
+      [
+        ["2", "无图", 0],
+        ["1", "检查图片", 1],
+      ],
+    );
+  } finally {
+    await app.stop();
+  }
+});
+
+test("removing an image from the Composer never sends the deleted bytes", async () => {
+  const { app, key, view, paste, host } = await fixture();
+  try {
+    key("\x16");
+    await view();
+    key("\x7f");
+    key("\x7f");
+    paste("文字");
+    key("\r");
+    await view();
+    assert.deepEqual(
+      host.sent.map((s) => [s.text, s.images.length]),
+      [["文字", 0]],
+    );
+  } finally {
+    await app.stop();
+  }
+});
+test("the queue and notifications follow the selected Paseo session", async () => {
+  const terminal = new VirtualTerminal(100, 32, { matchVisibleWidth: true });
+  const host = new DemoHost();
+  let released = false;
+  const app = new App(
+    terminal,
+    Object.assign(host, {
+      watchQueue: (id: string, items: (texts: string[]) => void) => {
+        items(id === "1" ? ["测试排队消息"] : []);
+        return () => {
+          released = true;
+        };
+      },
+    }),
+    () => {},
+  );
+  const view = async () => {
+    await wait(90);
+    return (await terminal.flushAndGetViewport()).join("\n");
+  };
+  try {
+    await app.start();
+    assert.match(await view(), /测试排队消息/);
+    terminal.sendInput("\t");
+    const second = await view();
+    assert.ok(released);
+    assert.doesNotMatch(second, /测试排队消息/);
+    assert.match(second, /Ctrl\+G 审批/);
+    terminal.sendInput("\x0e");
+    await view();
+    assert.notEqual(app.ui.getFocusedComponent() instanceof Composer, true);
+    terminal.sendInput("\x1b");
+    await view();
+    assert.ok(app.ui.getFocusedComponent() instanceof Composer);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("active Paseo turn mounts Kimi activity and shows real context usage", async () => {
+  class BusyHost extends DemoHost {
+    override async connect(list: Parameters<DemoHost["connect"]>[0]) {
+      await super.connect((agents) =>
+        list(
+          agents.map((a) => ({
+            ...a,
+            status: "running",
+            lastUsage: {
+              contextWindowUsedTokens: 125,
+              contextWindowMaxTokens: 500,
+            },
+          })),
+        ),
+      );
+    }
+  }
+  const term = new VirtualTerminal(100, 32, { matchVisibleWidth: true });
+  const app = new App(term, new BusyHost(), () => {});
+  try {
+    await app.start();
+    await wait(120);
+    const screen = (await term.flushAndGetViewport()).join("\n");
+    assert.match(screen, /运行中/);
+    assert.match(screen, /25%/);
+  } finally {
+    await app.stop();
+  }
 });
