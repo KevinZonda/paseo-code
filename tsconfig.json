@@ -1,0 +1,23 @@
+{
+  "compilerOptions": {
+    "target": "ES2024",
+    "lib": ["ESNext", "ESNext.Intl", "DOM"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "allowImportingTsExtensions": true,
+    "types": ["node"],
+    "paths": {
+      "@moonshot-ai/pi-tui": ["./vendor/kimi/packages/pi-tui/src/index.ts"],
+      "@moonshot-ai/pi-tui/testing": [
+        "./vendor/kimi/packages/pi-tui/test/virtual-terminal.ts"
+      ],
+      "#/tui/i18n": ["./src/adapters/i18n.ts"],
+      "#/native/native-require": ["./src/adapters/native.ts"],
+      "#/*": ["./vendor/kimi/apps/kimi-code/src/*"]
+    }
+  },
+  "include": ["src", "tests"]
+}

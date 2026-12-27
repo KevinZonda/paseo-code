@@ -1,0 +1,57 @@
+import type { PaseoAgent, PaseoAgentSendOptions } from "@getpaseo/client";
+
+export type Agent = Pick<
+  PaseoAgent,
+  | "id"
+  | "title"
+  | "cwd"
+  | "provider"
+  | "model"
+  | "status"
+  | "pendingPermissions"
+>;
+export type Photo = NonNullable<PaseoAgentSendOptions["images"]>[number];
+export type Line = {
+  role: "user" | "assistant" | "tool" | "error" | "note";
+  text: string;
+};
+export type Behavior = "queue" | "steer";
+export type Listener = (agents: Agent[]) => void;
+export interface Host {
+  state(): string;
+  connect(list: Listener, error: (e: unknown) => void): Promise<void>;
+  watch(
+    id: string,
+    receive: (rows: Line[]) => void,
+    error: (e: unknown) => void,
+  ): () => void;
+  send(
+    id: string,
+    text: string,
+    images: Photo[],
+    mode: Behavior,
+  ): Promise<void>;
+  create(provider: string, cwd: string): Promise<string>;
+  answer(id: string, requestId: string, allow: boolean): Promise<void>;
+  close(): Promise<void>;
+}
+
+export function lastReply(lines: Line[]) {
+  const result: string[] = [];
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const line = lines[i];
+    if (line.role === "user" && result.length) break;
+    if (line.role === "assistant") result.unshift(line.text);
+  }
+  return result.join("\n\n");
+}
+export function lastCode(text: string) {
+  return (
+    [...text.matchAll(/^\x60{3}[^\n]*\n([\s\S]*?)^\x60{3}\s*$/gm)]
+      .at(-1)?.[1]
+      ?.replace(/\n$/, "") ?? ""
+  );
+}
+export function errorText(error: unknown) {
+  return error instanceof Error ? error.message : String(error);
+}

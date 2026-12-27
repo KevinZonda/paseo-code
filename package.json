@@ -1,0 +1,41 @@
+{
+  "name": "paseo-tui",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "paseo-tui": "dist/paseo-tui.mjs"
+  },
+  "engines": {
+    "node": ">=22.19"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "start": "node dist/paseo-tui.mjs",
+    "dev": "tsx src/main.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "tsc --noEmit",
+    "test:vendor": "node scripts/test-vendor.mjs",
+    "sync:kimi": "node scripts/sync-kimi.mjs"
+  },
+  "dependencies": {
+    "@getpaseo/client": "0.22.4",
+    "chalk": "5.6.2",
+    "get-east-asian-width": "1.6.0",
+    "marked": "18.0.11",
+    "marked-cjk-friendly": "0.1.2",
+    "pngjs": "7.0.0"
+  },
+  "optionalDependencies": {
+    "@mariozechner/clipboard": "0.3.9"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/pngjs": "^6.0.5",
+    "@xterm/headless": "5.5.0",
+    "esbuild": "^0.27.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.3",
+    "vitest": "^4.0.0"
+  }
+}
