@@ -1,5 +1,5 @@
 import { getImageDimensions } from "@moonshot-ai/pi-tui";
-import { directory } from "../cli.ts";
+import { directory } from "./selection.ts";
 import { Prompt } from "../editor.ts";
 import type { Composer, TUIState } from "../kimi.ts";
 import type { Host, Photo } from "../model.ts";

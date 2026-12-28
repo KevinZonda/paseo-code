@@ -1,8 +1,9 @@
+import { findSession } from "../src/core/selection.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import { findSession, parseCli, readPrompt, runPrompt } from "../src/cli.ts";
+import { parseCli, readPrompt, runPrompt } from "../src/cli.ts";
 import type { Agent } from "../src/model.ts";
 import pkg from "../package.json" with { type: "json" };
 

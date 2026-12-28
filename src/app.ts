@@ -1,3 +1,4 @@
+import { ApprovalController } from "./features/approval-controller.ts";
 import { Layout } from "./ui/layout.ts";
 import { shortcut } from "./ui/keyboard.ts";
 import { parseInput } from "./core/commands.ts";
@@ -14,19 +15,18 @@ import {
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
-import { findSession, type Launch } from "./cli.ts";
+import { findSession, type Launch } from "./core/selection.ts";
 import { clipboard } from "./clipboard.ts";
 import {
   errorText,
   lastReply,
   lastCode,
-  type Agent,
   type Host,
   type Line,
 } from "./model.ts";
 import { flat, help, name } from "./view.ts";
 
-import { approvalPanel, approvalKey, requestText } from "./approval.ts";
+import { requestText } from "./approval.ts";
 import { type FeatureContext } from "./feature.ts";
 import { tr } from "./locale.ts";
 import { notifyChanges } from "./notifications.ts";
@@ -71,7 +71,7 @@ export class App {
   private detected: "dark" | "light" = "dark";
   private stopTracking?: () => void;
   private saving = false;
-  private answering = new Set<string>();
+  private approvals: ApprovalController;
   private session: Session;
   private drafts: Drafts;
   private browser: SessionBrowser;
@@ -79,7 +79,6 @@ export class App {
   private lastModel?: string;
   private rows: Line[] = [];
   private notice = "";
-  private approval?: Agent["pendingPermissions"][number];
   private operation = 0;
   private stopping = new Set<string>();
   private showingHelp = false;
@@ -97,6 +96,7 @@ export class App {
     switchHost?: SwitchHost,
   ) {
     this.session = new Session(host);
+    this.approvals = new ApprovalController(this.session);
     let warning: unknown;
     this.settings = readSettings((e) => {
       warning = e;
@@ -116,7 +116,12 @@ export class App {
     this.switcher = new HostSwitcher(this.drafts, switchHost);
     this.transcript = new Transcript(this.ui, this.state);
     this.transcript.onOlder = () => {
-      if (this.id && !this.stopped && !this.approval && !this.showingHelp)
+      if (
+        this.id &&
+        !this.stopped &&
+        !this.approvals.request &&
+        !this.showingHelp
+      )
         void this.host.older?.(this.id).catch(this.error);
     };
     configureEditor(this.editor, this.host, this.active);
@@ -215,7 +220,7 @@ export class App {
   private refreshDock() {
     this.layout.refreshDock(
       this.queue,
-      !!this.approval,
+      !!this.approvals.request,
       this.panel ?? this.editor,
     );
     this.refreshHint();
@@ -304,73 +309,13 @@ export class App {
     this.panel?.invalidate();
     this.ui.requestRender(true);
   }
-  private closeApproval() {
-    this.approval = undefined;
-    this.showPanel();
-    this.display();
-    this.ui.scrollToBottom();
-  }
-  private answer(
-    id: string,
-    request: NonNullable<App["approval"]>,
-    response: Parameters<Host["answer"]>[2],
-  ) {
-    if (
-      this.stopped ||
-      this.id !== id ||
-      this.approval !== request ||
-      this.answering.has(id)
-    )
-      return;
-    const latest = this.active?.pendingPermissions.find(
-      (p) => p.id === request.id,
-    );
-    if (!latest || JSON.stringify(latest) !== JSON.stringify(request)) {
-      this.closeApproval();
-      this.notify(
-        tr(
-          "请求已变更，请重新查看",
-          "Request changed. Please review it again.",
-        ),
-      );
-      return;
-    }
-    this.answering.add(id);
-    this.closeApproval();
-    void this.host
-      .answer(id, request.id, response)
-      .then(() => {
-        if (this.id === id && !this.stopped)
-          this.notify(tr("已提交审批结果", "Response sent"));
-      }, this.error)
-      .finally(() => this.answering.delete(id));
-  }
-  private openApproval(p: NonNullable<App["approval"]>) {
-    const id = this.id;
-    this.approval = p;
-    this.showingHelp = false;
-    this.showPanel(
-      approvalPanel(
-        p,
-        this.terminal.rows,
-        (response) => this.answer(id, p, response),
-        () => this.closeApproval(),
-        this.notify,
-        (panel) => {
-          if (this.approval === p) this.showPanel(panel);
-        },
-      ),
-    );
-    this.display();
-    this.ui.scrollToTop();
-  }
   private display() {
     syncSession(this.state, this.active, this.settings);
     const p = this.active?.pendingPermissions.find(
-      (p) => p.id === this.approval?.id,
+      (p) => p.id === this.approvals.request?.id,
     );
-    if (this.approval && !p) {
-      this.approval = undefined;
+    if (this.approvals.request && !p) {
+      this.approvals.reset();
       this.showPanel();
       this.ui.scrollToBottom();
     }
@@ -407,7 +352,7 @@ export class App {
     this.state.notifyPanel.clearUpdates();
 
     this.showingHelp = false;
-    this.approval = undefined;
+    this.approvals.reset();
     this.notice = "";
     this.rows = id
       ? waiting(tr("正在载入时间线…", "Loading conversation…"))
@@ -452,18 +397,11 @@ export class App {
     this.quitArmed = false;
     if (this.panel) {
       if (matchesKey(data, "escape")) {
-        if (this.approval) this.closeApproval();
+        if (this.approvals.request) this.approvals.close();
         else this.showPanel();
         return true;
       }
-      const request = this.approval;
-      if (request) {
-        const id = this.id;
-        return approvalKey(request, data, (response) =>
-          this.answer(id, request, response),
-        );
-      }
-      return false;
+      return this.approvals.key(data);
     }
     const action = shortcut(
       data,
@@ -503,7 +441,10 @@ export class App {
           this.notify(
             tr("当前会话没有待审批请求", "No pending request in this session"),
           );
-        else if (!this.answering.has(this.id)) this.openApproval(p);
+        else {
+          this.showingHelp = false;
+          this.approvals.open(this.context(), p);
+        }
 
         break;
       }
@@ -825,7 +766,7 @@ export class App {
         this.unsubscribe?.();
         this.unsubscribe = undefined;
         this.queue = [];
-        this.approval = undefined;
+        this.approvals.reset();
         this.showPanel();
         configureEditor(this.editor, this.host, undefined);
       } else if (change === "restored") {

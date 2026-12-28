@@ -1,3 +1,4 @@
+import type { Launch } from "./core/selection.ts";
 import {
   hostCommand,
   target,
@@ -5,7 +6,7 @@ import {
   type HostRoute,
 } from "./hosts.ts";
 import pkg from "../package.json" with { type: "json" };
-import { help, parseCli, readPrompt, runPrompt, type Launch } from "./cli.ts";
+import { help, parseCli, readPrompt, runPrompt } from "./cli.ts";
 import { ProcessTerminal } from "@moonshot-ai/pi-tui";
 import { isEditingDraft } from "./shell-actions.ts";
 import { App } from "./app.ts";

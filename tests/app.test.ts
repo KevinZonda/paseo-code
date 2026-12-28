@@ -42,7 +42,7 @@ class Fake extends DemoHost {
     await super.send(id, text, images, mode);
   }
 }
-async function fixture(launch?: import("../src/cli.ts").Launch) {
+async function fixture(launch?: import("../src/core/selection.ts").Launch) {
   const term = new VirtualTerminal(106, 32, { matchVisibleWidth: true }),
     host = new Fake();
   const copied: string[] = [];

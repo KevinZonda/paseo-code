@@ -1,6 +1,7 @@
+import { findSession, type Launch } from "./core/selection.ts";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
-import { posix, resolve, win32 } from "node:path";
+import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
 import type { Agent, Host } from "./model.ts";
@@ -41,16 +42,6 @@ Set PASEO_URL and PASEO_PASSWORD to connect to a remote host.
   ptui -p "Review this project" --output-format stream-json
   ptui -c -p "Summarize our progress"
   git diff | ptui -p --stdin`;
-
-export interface Launch {
-  cwd: string;
-  session?: string;
-  continue?: boolean;
-  model?: string;
-  worktree?: string;
-  worktreeBase?: string;
-  hostName?: string;
-}
 
 function validModel(model: string) {
   if (!/^[^/\s]+\/[^/\s]\S*$/.test(model))
@@ -182,37 +173,6 @@ export async function readPrompt(options: ReturnType<typeof parseCli>) {
       : options.prompt;
   if (!prompt.trim()) throw Error("Empty prompt");
   return prompt;
-}
-
-// Compare paths in the host's dialect, even from a different operating system.
-export function directory(path: string) {
-  const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(path);
-  const dialect = windows ? win32 : posix;
-  let key = dialect.normalize(path);
-  if (key !== dialect.parse(key).root && key.endsWith(dialect.sep))
-    key = key.slice(0, -1);
-  return windows ? key.toLowerCase() : key;
-}
-
-export function findSession(agents: Agent[], launch: Launch) {
-  if (launch.session) {
-    const id = launch.session;
-    const exact = agents.find((a) => a.id === id);
-    if (exact) return exact;
-    const matches = agents.filter((a) => a.id.startsWith(id));
-    if (!matches.length) throw Error("Session not found: " + id);
-    if (matches.length > 1) throw Error("Ambiguous session ID: " + id);
-    return matches[0];
-  }
-  const cwd = directory(launch.cwd);
-  const time = (a: Agent) => Date.parse(a.updatedAt ?? "") || 0;
-  let latest: Agent | undefined;
-  for (const a of agents) {
-    if (directory(a.cwd) === cwd && (!latest || time(a) > time(latest)))
-      latest = a;
-  }
-  if (!latest && launch.continue) throw Error("No session in " + launch.cwd);
-  return latest;
 }
 
 export async function runPrompt(

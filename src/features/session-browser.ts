@@ -1,7 +1,7 @@
 import type { Session } from "../core/session.ts";
 import type { FeatureContext } from "../feature.ts";
 import type { Host } from "../model.ts";
-import { directory } from "../cli.ts";
+import { directory } from "../core/selection.ts";
 import { tr } from "../locale.ts";
 import { SessionPickerComponent } from "../kimi.ts";
 import { flat, name } from "../view.ts";
