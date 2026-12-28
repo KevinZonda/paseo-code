@@ -26,8 +26,11 @@ export function shortcut(
   )
     return;
   if (ui.getFocusedComponent() !== editor && !panel.focused) return;
-  if (matchesKey(data, "escape"))
-    return running && !help ? "stop" : "closeHelp";
+  if (matchesKey(data, "escape")) {
+    if (help) return "closeHelp";
+    if (running) return "stop";
+    return busy ? "consume" : "undoEsc";
+  }
   if (matchesKey(data, "f1")) return help ? "closeHelp" : "help";
   if (matchesKey(data, "f3")) return "resume";
   if (matchesKey(data, "f2")) return "settings";

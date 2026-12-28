@@ -1,6 +1,7 @@
 import { ApprovalController } from "./features/approval-controller.ts";
 import { Layout } from "./ui/layout.ts";
 import { shortcut } from "./ui/keyboard.ts";
+import { DOUBLE_ESC_WINDOW_MS } from "#/tui/constant/kimi-tui";
 import { parseInput } from "./core/commands.ts";
 import { bindCommands } from "./features/commands.ts";
 import { Session } from "./core/session.ts";
@@ -98,6 +99,7 @@ export class App {
   private unsubscribe?: () => void;
   private stopStatus?: () => void;
   private quitArmed?: "Ctrl+C" | "Ctrl+D" | "Ctrl+Q";
+  private undoEscUntil = 0;
   private clearTimer?: NodeJS.Timeout;
 
   constructor(
@@ -187,9 +189,13 @@ export class App {
       },
     );
     if (this.settings.sidebar) this.layout.setSidebar(true);
-    this.ui.addInputListener((data) =>
-      this.key(data) ? { consume: true } : undefined,
-    );
+    this.ui.addInputListener((data) => {
+      // Some terminals deliver both presses together. A focused popup or
+      // search field should still receive a single Esc to dismiss it.
+      const doubleEsc = data === "\x1b\x1b";
+      if (this.key(doubleEsc ? "\x1b" : data, doubleEsc)) return { consume: true };
+      if (doubleEsc) return { data: "\x1b" };
+    });
     this.showPanel();
     this.transcript.set(this.rows);
   }
@@ -322,6 +328,7 @@ export class App {
       return this.panel.dispose();
   }
   private showPanel(panel?: Component) {
+    this.undoEscUntil = 0;
     this.operation++;
     this.cancelQuit();
     if (this.panel !== panel) void this.disposePanel().catch(this.error);
@@ -494,7 +501,11 @@ export class App {
         },
       });
   }
-  private key(data: string): boolean {
+  private key(data: string, doubleEsc = false): boolean {
+    const escape = matchesKey(data, "escape");
+    if (escape && (isKeyRelease(data) || isKeyRepeat(data))) return true;
+    const undoEscUntil = this.undoEscUntil;
+    this.undoEscUntil = 0;
     const quitKey = matchesKey(data, "ctrl+c")
       ? "Ctrl+C"
       : matchesKey(data, "ctrl+q")
@@ -516,7 +527,7 @@ export class App {
     }
     if (!this.session.ready || this.opening) return true;
     if (this.panel) {
-      if (quitKey === "Ctrl+C" || matchesKey(data, "escape")) {
+      if (quitKey === "Ctrl+C" || escape) {
         if (this.approvals.request) this.approvals.close();
         else this.showPanel();
         return true;
@@ -548,6 +559,15 @@ export class App {
         return false;
       case "consume":
         return true;
+      case "undoEsc": {
+        const now = performance.now();
+        if (!doubleEsc && now >= undoEscUntil) {
+          this.undoEscUntil = now + DOUBLE_ESC_WINDOW_MS;
+          return true;
+        }
+        void this.openUndo().catch(this.error);
+        break;
+      }
       case "notifications":
         this.ui.setFocus(this.state.notifyPanel);
         this.ui.requestRender();
@@ -596,6 +616,18 @@ export class App {
         void Promise.resolve(this.execute(action, "")).catch(this.error);
     }
     return true;
+  }
+  private async openUndo() {
+    const blocked = this.session.blockedReason;
+    if (blocked) return this.notify(blocked);
+    // Feature commands mark the draft busy. The shortcut bypasses submit()
+    // so it can open the selector without consuming text or attachments.
+    const draft = this.drafts.current;
+    try {
+      await this.execute("undo", "");
+    } finally {
+      draft.busy = false;
+    }
   }
   private async interrupt() {
     const agent = this.active;

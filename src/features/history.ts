@@ -7,6 +7,7 @@ import {
 import { ChoicePickerComponent } from "../ui/kimi.ts";
 import type { FeatureContext } from "./feature.ts";
 import type { Agent, Line } from "../core/model.ts";
+import { parseInput } from "../core/commands.ts";
 
 import { flat, safe } from "../ui/view.ts";
 import { tr } from "../core/locale.ts";
@@ -45,29 +46,43 @@ export function undoChoices(rows: Line[], segment = 0): UndoChoice[] {
   );
 }
 
-function confirmUndo(
+// Resubmitting a literal prompt such as "/new" or "!ls" must still send text.
+function editablePrompt(input: string) {
+  const text = safe(input);
+  const raw = text.trim();
+  if (!raw.startsWith("/") && !raw.startsWith("!")) return text;
+  const intent = parseInput(raw);
+  return intent.kind === "message" &&
+    intent.mode === "queue" &&
+    intent.text === raw
+    ? text
+    : raw[0] + raw;
+}
+
+async function rewind(
   ctx: FeatureContext,
   agent: Agent,
   choice: UndoChoice,
   head?: { epoch: string; seq: number } | null,
 ) {
   const { host } = ctx;
-  const rewind = async () => {
-    if (!ctx.current()) return;
-    if (host.services) {
-      await host.services.agents.rewind(agent.id, choice.id, head, ctx.current);
-    } else if (host.rewind) await host.rewind(agent.id, choice.id);
-    else
-      throw Error(
-        tr("此主机不支持撤销", "This host cannot rewind a conversation."),
-      );
-    if (ctx.current()) {
-      ctx.refresh();
-      ctx.notify(
-        tr("对话已撤销，文件未改动", "Conversation rewound. Files unchanged."),
-      );
-    }
-  };
+  if (!ctx.current()) return;
+  if (host.services) {
+    await host.services.agents.rewind(agent.id, choice.id, head, ctx.current);
+  } else if (host.rewind) await host.rewind(agent.id, choice.id);
+  else
+    throw Error(
+      tr("此主机不支持撤销", "This host cannot rewind a conversation."),
+    );
+  if (ctx.current()) {
+    ctx.refresh();
+    ctx.notify(
+      tr("对话已撤销，文件未改动", "Conversation rewound. Files unchanged."),
+    );
+  }
+}
+
+function confirmUndo(ctx: FeatureContext, choice: UndoChoice, run: () => void) {
   ctx.show(
     new ChoicePickerComponent({
       title: tr("撤销对话？", "Rewind conversation?"),
@@ -94,7 +109,7 @@ function confirmUndo(
       onCancel: () => ctx.show(),
       onSelect(value) {
         ctx.show();
-        if (value === "rewind") void rewind().catch(ctx.error);
+        if (value === "rewind") run();
       },
     }),
   );
@@ -134,18 +149,30 @@ export async function history(ctx: FeatureContext, cmd: string, arg: string) {
     const choices = undoChoices(snapshot.rows, snapshot.segment);
     if (!choices.length)
       throw Error(tr("没有可撤销的消息", "No messages available to rewind."));
-    const select = (choice: UndoChoice) =>
-      confirmUndo(ctx, agent, choice, snapshot.head);
+    const run = (choice: UndoChoice) =>
+      rewind(ctx, agent, choice, snapshot.head);
     if (arg) {
       const choice = choices.find((c) => c.count === Number(arg));
       if (!choice)
         throw Error(tr("没有对应的消息", "No rewind point at that position."));
-      select(choice);
+      confirmUndo(ctx, choice, () => void run(choice).catch(ctx.error));
     } else {
       ctx.show(
         new UndoSelectorComponent({
           choices,
-          onSelect: select,
+          onSelect(choice) {
+            // Keep the selector mounted while awaiting the host so a late
+            // response cannot overwrite text typed after returning to the editor.
+            void run(choice)
+              .then(() => {
+                if (!ctx.current()) return;
+                const draft = ctx.editor.getExpandedText();
+                if (draft) ctx.editor.addToHistory(draft);
+                ctx.editor.setText(editablePrompt(choice.input));
+              })
+              .catch(ctx.error)
+              .finally(() => ctx.show());
+          },
           onCancel: () => ctx.show(),
           layout: { maxBodyRows: Math.max(2, ctx.terminal.rows - 12) },
         }),

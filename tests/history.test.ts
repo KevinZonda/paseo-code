@@ -156,7 +156,7 @@ test("rewind choices stay inside the current provider and count from the end", (
     [["after", 2]],
   );
 });
-test("export never overwrites files and undo requires explicit confirmation", async () => {
+test("export never overwrites files and numeric /undo requires explicit confirmation", async () => {
   const host = new DemoHost();
   let agent: Agent | undefined,
     rows: Line[] = [];

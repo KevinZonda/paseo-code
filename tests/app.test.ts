@@ -486,6 +486,16 @@ test("local slash suggestions and escaped !! prompts reach Paseo verbatim", asyn
     key("\r");
     await flush();
     assert.equal(host.sent[0]?.text, "!echo 保留原文");
+    key("\x1b");
+    key("\x1b");
+    await flush();
+    key("\r");
+    await flush();
+    const editor = app.ui.getFocusedComponent() as Composer;
+    assert.equal(editor.getExpandedText(), "!!echo 保留原文");
+    key("\r");
+    await flush();
+    assert.equal(host.sent[1]?.text, "!echo 保留原文");
   } finally {
     await app.stop();
   }
@@ -680,6 +690,131 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
     const stopped = (await term.flushAndGetViewport()).join("\n");
     assert.doesNotMatch(stopped, /正在执行 Read/);
     assert.match(stopped, /已请求停止/);
+    term.sendInput("\x1b");
+    await flush();
+    assert.ok(app.ui.getFocusedComponent() instanceof Composer);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("double Esc and /undo rewind on Enter and restore the selected prompt", async () => {
+  const { app, key, paste, host, view } = await fixture();
+  const editor = app.ui.getFocusedComponent() as Composer;
+  try {
+    await host.send("1", "earlier\nquestion", [], "queue");
+    await host.send("1", "latest question", [], "queue");
+    paste("unsent draft");
+    key("\x1b");
+    key("\x1b");
+    assert.match(await view(), /选择要撤销的消息/);
+    key("\x1b");
+    assert.equal(editor.getExpandedText(), "unsent draft");
+
+    key("\x1b\x1b");
+    await flush();
+    key("\r");
+    assert.match(await view(), /对话已撤销/);
+    assert.equal(app.ui.getFocusedComponent(), editor);
+    assert.equal(editor.getExpandedText(), "latest question");
+    assert.equal(host.sent.length, 2);
+    editor.setText("");
+    key("\x1b[A");
+    assert.equal(editor.getExpandedText(), "unsent draft");
+
+    editor.setText("/undo");
+    key("\r");
+    assert.match(await view(), /选择要撤销的消息/);
+    key("\r");
+    await flush();
+    assert.equal(editor.getExpandedText(), "earlier\nquestion");
+    assert.equal(host.sent.length, 2);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("rewinding to an earlier literal command keeps it editable as a message", async () => {
+  const { app, host, key, view } = await fixture();
+  const editor = app.ui.getFocusedComponent() as Composer;
+  try {
+    await host.send("1", "/new", [], "queue");
+    await host.send("1", "!echo hello", [], "queue");
+    key("/");
+    await view(/settings/);
+    key("\x1b"); // dismiss completion
+    key("\x1b");
+    await flush();
+    assert.equal(app.ui.getFocusedComponent(), editor);
+    key("\x1b");
+    assert.match(await view(), /选择要撤销的消息/);
+    key("\x1b[A");
+    key("\r");
+    assert.doesNotMatch(await view(), /!echo hello/);
+    assert.equal(editor.getExpandedText(), "//new");
+    key("\r");
+    await flush();
+    assert.equal(host.sent[2]?.text, "/new");
+  } finally {
+    await app.stop();
+  }
+});
+
+test("only consecutive idle Esc presses within 600ms open undo", async (t) => {
+  const { app, key, view } = await fixture();
+  const editor = app.ui.getFocusedComponent();
+  let now = 1000;
+  t.mock.method(performance, "now", () => now);
+  try {
+    key("\x1b");
+    now += 601;
+    key("\x1b");
+    await flush();
+    assert.equal(app.ui.getFocusedComponent(), editor);
+    key("x");
+    key("\x1b");
+    await flush();
+    assert.equal(app.ui.getFocusedComponent(), editor);
+    key("\x1bOP");
+    key("\x1b"); // close help
+    key("\x1b[27;1:1u");
+    key("\x1b[27;1:2u");
+    key("\x1b[27;1:3u");
+    await flush();
+    assert.equal(app.ui.getFocusedComponent(), editor);
+    now += 599;
+    key("\x1b[27;1:1u");
+    assert.match(await view(), /选择要撤销的消息/);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a failed or dismissed rewind leaves the draft intact", async () => {
+  const { app, key, paste, host, view } = await fixture();
+  const editor = app.ui.getFocusedComponent() as Composer;
+  try {
+    paste("draft");
+    host.rewind = async () => {
+      throw Error("rewind failed");
+    };
+    key("\x1b");
+    key("\x1b");
+    await flush();
+    key("\r");
+    assert.match(await view(), /rewind failed/);
+    assert.equal(editor.getExpandedText(), "draft");
+    const pending = Promise.withResolvers<void>();
+    host.rewind = () => pending.promise;
+    key("\x1b");
+    key("\x1b");
+    await flush();
+    key("\r");
+    key("\x1b");
+    paste(" text");
+    pending.resolve();
+    await flush();
+    assert.equal(editor.getExpandedText(), "draft text");
   } finally {
     await app.stop();
   }
