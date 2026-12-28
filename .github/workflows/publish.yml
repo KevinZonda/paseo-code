@@ -61,7 +61,8 @@ jobs:
             .repository.url == "git+https://github.com/KevinZonda/paseo-code.git" and
             (.bin | keys) == ["paseo-code", "pcode"] and
             .scripts == null and .devDependencies == null'
-          npm publish "./$file" --dry-run --ignore-scripts --access public
+          # Rehearsals must also work when main is still at a published version.
+          npm publish "./$file" --dry-run --offline --cache "$RUNNER_TEMP/dry-run" --ignore-scripts --access public
 
   publish:
     if: github.event_name == 'push' && github.ref_type == 'tag'
@@ -93,7 +94,7 @@ jobs:
             curl -sS --max-time 20 -o metadata.json -w '%{http_code}' "$url"
           }
           case "$(lookup)" in
-            404) npm publish "./$file" --ignore-scripts --access public --tag latest ;;
+            404) npm publish "./$file" --ignore-scripts --access public ;;
             200) echo "Version already exists. Checking integrity before resuming." ;;
             *) echo "::error::Registry lookup failed"; exit 1 ;;
           esac

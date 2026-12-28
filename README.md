@@ -221,6 +221,14 @@ npm link
 
 Keep integration code in [src](src/) and upstream sources in [vendor/kimi](vendor/kimi/). To upgrade Kimi, update the commit and archive checksum in [the sync script](scripts/sync-kimi.mjs), sync, review the diff, and run the tests.
 
+### Releases
+
+To rehearse a release, select **Run workflow** on [Publish](https://github.com/KevinZonda/paseo-code/actions/workflows/publish.yml) and choose `main`. This runs the tests and `npm publish --dry-run` without publishing or creating a GitHub Release.
+
+For a stable release, start with a clean, up-to-date `main`. Use `npm version patch` (or `minor` or `major`), push `main`, then push just the new tag with `git push origin vX.Y.Z`. Replace `vX.Y.Z` with the tag printed by npm. Pushing the tag starts a public release.
+
+CI builds one tarball and tests it on Linux, macOS and Windows. The tag must match the package version and point to a commit on `main`. Only the publish job uses npm Trusted Publishing through the GitHub `npm` environment. Once the registry reports the same integrity hash, GitHub attaches that tarball to the release. If the registry is slow, rerun the failed jobs on the same run to reuse the tested artifact.
+
 </details>
 
 ## License

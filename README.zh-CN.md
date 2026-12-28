@@ -221,6 +221,14 @@ npm link
 
 适配逻辑放在 [src](src/)，上游源码保留在 [vendor/kimi](vendor/kimi/)。升级 Kimi 时，先修改[同步脚本](scripts/sync-kimi.mjs)中的提交和归档校验值，再同步源码、检查差异并运行测试。
 
+### 发布
+
+在 [Publish](https://github.com/KevinZonda/paseo-code/actions/workflows/publish.yml) 里点击 **Run workflow** 并选择 `main` 即可演练。手动运行会执行测试和 `npm publish --dry-run`，不会发布 npm 包或创建 GitHub Release。
+
+发布正式版前，先确认 `main` 已同步且工作区干净。运行 `npm version patch`（也可选 `minor` 或 `major`），先推送 `main`，再用 `git push origin vX.Y.Z` 单独推送 npm 输出的新标签。推送标签会触发公开发布。
+
+CI 构建一次，在 Linux、macOS 和 Windows 上测试同一个安装包。标签必须与包版本一致，且指向已进入 `main` 的提交。只有发布任务能通过 GitHub 的 `npm` 环境使用 npm Trusted Publishing。官方源返回的完整性校验值匹配后，GitHub 才会创建 Release 并附上该安装包。如果官方源同步超时，可在同一次运行中重试失败的任务，复用已测试的安装包。
+
 </details>
 
 ## 许可证
