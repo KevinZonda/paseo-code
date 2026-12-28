@@ -179,6 +179,11 @@ export class App {
       (id) => {
         if (this.session.ready && !this.opening && !this.panel) this.select(id);
       },
+      this.settings.sidebarWidth,
+      (sidebarWidth) => {
+        if (sidebarWidth !== this.settings.sidebarWidth)
+          void this.updateSettings({ sidebarWidth }).catch(this.error);
+      },
     );
     if (this.settings.sidebar) this.layout.setSidebar(true);
     this.ui.addInputListener((data) =>
@@ -346,7 +351,8 @@ export class App {
     try {
       const next = { ...this.settings, ...patch };
       const sidebarOnly =
-        patch?.sidebar !== undefined && Object.keys(patch).length === 1;
+        (patch?.sidebar !== undefined || patch?.sidebarWidth !== undefined) &&
+        Object.keys(patch).length === 1;
       const palette = sidebarOnly
         ? null
         : await paletteFor(next.theme, this.detected);

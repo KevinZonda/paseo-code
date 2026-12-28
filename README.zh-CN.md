@@ -28,7 +28,7 @@ paseo-code --demo
 | 查找会话 | 处理审批 |
 | --- | --- |
 | ![会话选择器列出最近的对话和对应工作目录](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/sessions-zh.png) | ![读取文件的审批面板，显示文件路径以及允许一次和拒绝选项](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/approval-zh.png) |
-| 按 **F3**，直接输入关键词搜索。终端宽度达到 88 列时，按 **Ctrl+B** 可打开按项目分组的侧栏。 | 按 **Ctrl+P** 跳到待审批会话。对于普通审批，按 **Y** 允许一次，**N** 拒绝，**Esc** 收起并保留请求，**Ctrl+G** 重新打开。 |
+| 按 **F3**，直接输入关键词搜索。终端宽度达到 88 列时，按 **Ctrl+B** 打开项目侧栏。拖动右侧分隔线调整宽度，松开鼠标后自动保存。 | 按 **Ctrl+P** 跳到待审批会话。对于普通审批，按 **Y** 允许一次，**N** 拒绝，**Esc** 收起并保留请求，**Ctrl+G** 重新打开。 |
 
 当前会话的输入框为空且有焦点时，请求会自动展开。正在编辑草稿时，可以等写完再按 **Ctrl+G** 查看请求。遇到智能体提问或带自定义选项的审批时，按照面板提示作答。
 

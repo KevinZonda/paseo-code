@@ -27,6 +27,8 @@ import {
   getBuiltInPalette,
 } from "./kimi.ts";
 
+export const minSidebarWidth = 16;
+
 const schema = TranscriptConfigSchema.extend({
   language: z.enum(["en", "zh"]),
   notifications: z.boolean(),
@@ -34,6 +36,7 @@ const schema = TranscriptConfigSchema.extend({
   copyOnSelect: z.boolean(),
   wheelScrollLines: WheelScrollLinesSchema,
   sidebar: z.boolean(),
+  sidebarWidth: z.int().min(minSidebarWidth),
 });
 export type Preferences = z.infer<typeof schema>;
 const defaults: Preferences = {
@@ -44,6 +47,7 @@ const defaults: Preferences = {
   copyOnSelect: false,
   wheelScrollLines: "auto",
   sidebar: false,
+  sidebarWidth: 29,
 };
 const file = () => join(getDataDir(), "settings.json");
 export function readSettings(onError?: (error: unknown) => void): Preferences {

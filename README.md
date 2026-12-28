@@ -28,7 +28,7 @@ Try typing half a message. Press **Tab** to visit the next session, then **Shift
 | Find a session | Review a request |
 | --- | --- |
 | ![The session picker lists recent conversations and their working directories](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/approval-en.png) |
-| Press **F3** and type to search. For a persistent project list, press **Ctrl+B** in a terminal at least 88 columns wide. | Press **Ctrl+P** to jump to a pending request. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. Press **Ctrl+G** to reopen it. |
+| Press **F3** and type to search. At 88 columns or wider, press **Ctrl+B** to open the project sidebar. Drag its right edge to resize it. Release to save the width. | Press **Ctrl+P** to jump to a pending request. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. Press **Ctrl+G** to reopen it. |
 
 Requests open automatically when the current session's input box is empty and focused. While editing a draft, press **Ctrl+G** when you're ready to review the request. For questions and custom choices, follow the panel prompts.
 

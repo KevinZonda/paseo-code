@@ -161,6 +161,53 @@ test("Ctrl+B opens and closes the sidebar without clearing the screen", async ()
     await app.stop();
   }
 });
+test("dragging the sidebar divider saves its width on release and preserves session clicks", async () => {
+  const { app, key, term, view } = await fixture();
+  const width = async () => {
+    const firstRow = (await view()).split("\n")[0];
+    assert.match(firstRow, /│/);
+    return visibleWidth(firstRow.split("│")[0]) + 1;
+  };
+  try {
+    key("\x02");
+    assert.equal(await width(), 29);
+    // SGR mouse coordinates are one-based. Start on the second session's row.
+    key("\x1b[<0;29;3M");
+    key("\x1b[<32;43;3M");
+    assert.equal(await width(), 43);
+    assert.equal(readSettings().sidebarWidth, 29);
+    key("\x1b[<0;43;3m");
+    assert.match(await view(), /怎么在终端/);
+    assert.equal(app.ui.hasActiveSelection(), false);
+    assert.equal(readSettings().sidebarWidth, 43);
+    term.resize(88, 32);
+    assert.equal(await width(), 30);
+    term.resize(80, 32);
+    assert.doesNotMatch(await view(), /离线草稿/);
+    term.resize(106, 32);
+    assert.equal(await width(), 43);
+    key("\x1b[<0;43;3M");
+    key("\x1b[<32;1;3M");
+    key("\x1b[<0;1;3m");
+    assert.equal(await width(), 16);
+    key("\x1b[<0;16;3M");
+    key("\x1b[<32;106;3M");
+    key("\x1b[<0;106;3m");
+    assert.equal(await width(), 48);
+    key("\x1b[<0;8;3M");
+    key("\x1b[<0;8;3m");
+    assert.match(await view(), /审批请求/);
+  } finally {
+    await app.stop();
+  }
+  const reopened = await fixture();
+  try {
+    const screen = await reopened.view();
+    assert.equal(visibleWidth(screen.split("│")[0]) + 1, 48);
+  } finally {
+    await reopened.app.stop();
+  }
+});
 test("Kitty Ctrl+B toggles once per press and stays open across updates", async () => {
   const { app, key, view, host } = await fixture();
   try {

@@ -70,7 +70,7 @@ export const help: Line[] = [
       return tr(
         [
           "## Paseo Code  ·  快捷键",
-          "**F3** 浏览会话，**Tab / Shift+Tab** 切换会话，**Ctrl+B** 切换侧栏。**Ctrl+P** 跳到待审批会话，**Ctrl+N** 浏览通知。",
+          "**F3** 浏览会话，**Tab / Shift+Tab** 切换会话，**Ctrl+B** 切换侧栏。拖动侧栏右边的分隔线调整宽度。**Ctrl+P** 跳到待审批会话，**Ctrl+N** 浏览通知。",
           "审批面板中按 **Esc** 暂存请求，**Ctrl+G** 重新打开。输入 **/plan** 切换计划模式，**Ctrl+E** 或 **/edit** 在外部编辑器中编辑草稿。",
           "**Enter** 发送（运行中排队），**Ctrl+S** 追加指令，**/queue** 管理队列。**Shift+Enter** 换行，**Ctrl+V** 粘贴图片。",
           "**Ctrl+C** 优先复制选区。生成中按 **Ctrl+C** 或 **Esc** 中断。空闲时按 **Ctrl+C** 清空草稿，输入框为空时连按两次退出。",
@@ -82,7 +82,7 @@ export const help: Line[] = [
         ].join("\n\n"),
         [
           "## Paseo Code  ·  Shortcuts",
-          "**F3** lists sessions. **Tab / Shift+Tab** switches sessions and **Ctrl+B** toggles the sidebar. **Ctrl+P** jumps to a pending request. **Ctrl+N** browses updates.",
+          "**F3** lists sessions. **Tab / Shift+Tab** switches sessions and **Ctrl+B** toggles the sidebar. Drag its right edge to resize it. **Ctrl+P** jumps to a pending request. **Ctrl+N** browses updates.",
           "Press **Esc** to leave a request pending and **Ctrl+G** to reopen it. Use **/plan** to toggle plan mode and **Ctrl+E** or **/edit** to edit a draft externally.",
           "**Enter** sends or queues a message. **Ctrl+S** steers a running turn and **/queue** manages queued messages. **Shift+Enter** inserts a line break. **Ctrl+V** pastes an image.",
           "**Ctrl+C** copies selected text. During generation, **Ctrl+C** or **Esc** stops the turn. When idle, **Ctrl+C** clears the draft. Press it twice with an empty input to quit.",

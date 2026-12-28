@@ -16,9 +16,14 @@ import type { Line } from "../core/model.ts";
 import type { Transcript } from "./transcript.ts";
 import { row, sidebar, mint, flat, clip } from "./view.ts";
 import { tr } from "../core/locale.ts";
+import { minSidebarWidth } from "./preferences.ts";
+
+const minTranscriptWidth = 58;
 
 export class Layout {
   private side: Component;
+  private columns = new HStack();
+  private dragging = false;
   private loader?: MoonLoader;
   constructor(
     private ui: TuiDomScreen,
@@ -27,6 +32,8 @@ export class Layout {
     private session: Session,
     terminal: Terminal,
     select: (id: string) => void,
+    private sidebarWidth: number,
+    saveWidth: (width: number) => void,
   ) {
     let targets: (string | undefined)[] = [];
     const side = row((w) => {
@@ -40,9 +47,29 @@ export class Layout {
       return pane.lines;
     });
     side.handleMouse = (event) => {
+      const divider = event.x === event.width - 1;
+      if (event.type === "press") {
+        this.dragging = divider && event.button === "left";
+        if (this.dragging) return { capture: true, render: false };
+      }
+      if (this.dragging && event.type === "drag") {
+        const width = Math.max(
+          minSidebarWidth,
+          Math.min(event.screenX + 1, terminal.columns - minTranscriptWidth),
+        );
+        if (width === this.sidebarWidth) return { handled: true, render: false };
+        this.resizeSidebar(width);
+        return { handled: true };
+      }
+      if (this.dragging && event.type === "release") {
+        this.dragging = false;
+        saveWidth(this.sidebarWidth);
+        return { handled: true };
+      }
       if (
         event.type === "click" &&
         event.button === "left" &&
+        !divider &&
         targets[event.y]
       ) {
         select(targets[event.y]!);
@@ -50,26 +77,33 @@ export class Layout {
       }
     };
     this.side = side;
+    this.resizeSidebar(this.sidebarWidth);
+  }
+  private resizeSidebar(width: number) {
+    this.sidebarWidth = width;
+    this.columns.clear();
+    this.columns.addChild(this.side, {
+      basis: width,
+      minSize: minSidebarWidth,
+      visible: (v) => v.width >= 88,
+    });
+    // Let the sidebar shrink first, retaining the preferred width for wider terminals.
+    this.columns.addChild(this.transcript.view, {
+      basis: minTranscriptWidth,
+      grow: 1,
+      shrink: 0,
+    });
   }
   setSidebar(enabled: boolean) {
     const root = this.ui.getLayoutRoot();
     const dock = this.state.dockContainer;
     if (!(root instanceof VStack) || !dock) return;
     const transcript = this.transcript.view;
+    this.dragging = false;
     // Keep Kimi's root identity, layout effects, scroll tracking and dock.
     root.clear();
     root.addChild(
-      enabled
-        ? new HStack([
-            {
-              component: this.side,
-              basis: 29,
-              shrink: 0,
-              visible: (v) => v.width >= 88,
-            },
-            { component: transcript, basis: 0, grow: 1, minSize: 1 },
-          ])
-        : transcript,
+      enabled ? this.columns : transcript,
       { basis: 0, grow: 1, shrink: 1, minSize: 1 },
     );
     root.addChild(dock, { basis: "auto", grow: 0, shrink: 1, minSize: 1 });
