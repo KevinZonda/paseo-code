@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
 import { parseCli, runPrompt } from "../src/cli/args.ts";
-import { enableYolo } from "../src/core/permissions.ts";
+import { activeUnattendedMode, enableYolo } from "../src/core/permissions.ts";
 import type { Agent } from "../src/core/model.ts";
 import { DemoHost, demoCwd } from "../src/paseo/demo.ts";
 import { remote } from "./remote.ts";
@@ -86,6 +86,57 @@ test("select the host's unattended mode before creating or resuming, never auto-
     ["first", "custom-mode", { expectedProvider: "codex" }],
     ["run", "first"],
   ]);
+});
+
+test("resume resolves missing session mode metadata from the provider for this directory", async () => {
+  const full = { id: "full-access", label: "Full Access", isUnattended: true };
+  const changes: unknown[] = [];
+  const host = remote({
+    sdk: {
+      providers: {
+        async listModes(provider: string, options: object) {
+          assert.equal(provider, agent.provider);
+          assert.deepEqual(options, { cwd: agent.cwd });
+          return { modes: [{ ...full, id: "other" }, full] };
+        },
+      },
+    },
+    daemon: {
+      async setAgentMode(...args: unknown[]) {
+        changes.push(args);
+      },
+    },
+  });
+  const session: Agent = {
+    ...agent,
+    currentModeId: "full-access",
+    availableModes: [
+      { id: "auto", label: "Default Permissions" },
+      { id: "full-access", label: "Full Access" },
+    ],
+  };
+  const mode = await enableYolo(host, session);
+  assert.deepEqual(mode, full);
+  assert.deepEqual(activeUnattendedMode(host, session, mode), full);
+  assert.deepEqual(changes, []);
+  session.currentModeId = "auto";
+  assert.equal(activeUnattendedMode(host, session, mode), undefined);
+  await enableYolo(host, session);
+  assert.deepEqual(changes, [
+    [agent.id, full.id, { expectedProvider: agent.provider }],
+  ]);
+  const restricted = {
+    ...session,
+    currentModeId: full.id,
+    availableModes: [
+      { id: "auto", label: "Default" },
+      { ...full, isUnattended: false },
+    ],
+  };
+  assert.equal(activeUnattendedMode(host, restricted, mode), undefined);
+  await assert.rejects(enableYolo(host, restricted), /--yolo/);
+  await assert.rejects(enableYolo(host, session, () => restricted), /changed/);
+  assert.equal(changes.length, 1);
 });
 
 test("unsupported, busy, stale or denied YOLO sessions never receive a prompt", async () => {

@@ -20,7 +20,8 @@ export function activeUnattendedMode(
   if (!agent) return;
   const id = agent.currentModeId ?? agent.runtimeInfo?.modeId;
   const current = agent.availableModes?.find((mode) => mode.id === id);
-  if (current) return current.isUnattended ? current : undefined;
+  if (current?.isUnattended) return current;
+  if (current?.isUnattended === false) return;
   if (launchMode?.isUnattended && (!id || launchMode.id === id))
     return launchMode;
   if (id && !agent.availableModes?.length && host.state?.() === "demo") {
@@ -46,7 +47,18 @@ export async function permissionModes(
 // Match Paseo's unattended designation, never infer it from a label or color.
 async function unattended(host: ModeHost, target: Target) {
   const modes = await permissionModes(host, target);
-  const mode = modes.find((m) => m.isUnattended === true);
+  let mode = modes.find((m) => m.isUnattended === true);
+  // Session snapshots may omit isUnattended. Only fill missing flags for
+  // mode IDs the session actually offers, using this provider and directory.
+  if (!mode && target.availableModes?.length && host.services) {
+    const unknown = modes.filter((m) => m.isUnattended === undefined);
+    if (unknown.length) {
+      const catalog = await host.services.providers.modes(target);
+      mode = catalog.find(
+        (m) => m.isUnattended === true && unknown.some((s) => s.id === m.id),
+      );
+    }
+  }
   if (!mode?.id)
     throw Error(
       tr(
@@ -81,7 +93,16 @@ export async function enableYolo(
 ) {
   const mode = await unattended(host, agent);
   const latest = current();
-  if (!latest || latest.id !== agent.id || latest.provider !== agent.provider)
+  if (
+    !latest ||
+    latest.id !== agent.id ||
+    latest.provider !== agent.provider ||
+    latest.cwd !== agent.cwd ||
+    (latest.availableModes?.length &&
+      !latest.availableModes.some(
+        (m) => m.id === mode.id && m.isUnattended !== false,
+      ))
+  )
     throw Error("Session changed while resolving --yolo");
   if ((latest.currentModeId ?? latest.runtimeInfo?.modeId) === mode.id)
     return mode;
