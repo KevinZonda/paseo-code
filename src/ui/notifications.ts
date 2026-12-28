@@ -36,7 +36,7 @@ $icon = New-Object System.Windows.Forms.NotifyIcon
 try {
   $icon.Icon = [System.Drawing.SystemIcons]::Information
   $icon.Visible = $true
-  $icon.ShowBalloonTip(3500, 'Paseo TUI', $env:PASEO_ALERT, [System.Windows.Forms.ToolTipIcon]::Info)
+  $icon.ShowBalloonTip(3500, 'Paseo Code', $env:PASEO_ALERT, [System.Windows.Forms.ToolTipIcon]::Info)
   Start-Sleep -Seconds 4
 } finally { $icon.Dispose() }
 `;
@@ -87,12 +87,12 @@ function desktop(message: string, fallback: () => void) {
   if (process.platform === "darwin")
     return run("/usr/bin/osascript", [
       "-e",
-      'display notification (system attribute "PASEO_ALERT") with title "Paseo TUI"',
+      'display notification (system attribute "PASEO_ALERT") with title "Paseo Code"',
     ]);
   if (env.DISPLAY || env.WAYLAND_DISPLAY)
     return run("notify-send", [
       "--",
-      "Paseo TUI",
+      "Paseo Code",
       message
         .replaceAll("&", "&amp;")
         .replaceAll("<", "&lt;")
@@ -120,7 +120,7 @@ export function notifyChanges(
     alerts.length === 1
       ? alerts[0]
       : tr(`${alerts.length} 个会话有更新`, `${alerts.length} session updates`);
-  const notification = { title: "Paseo TUI", body };
+  const notification = { title: "Paseo Code", body };
   const emit = () =>
     emitTerminalNotification(state.terminal, notification, state.terminalState);
   if (

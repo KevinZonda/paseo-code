@@ -1,27 +1,25 @@
-# Paseo TUI
+# Paseo Code
 
-**English** · [简体中文](README.zh-CN.md)
+**English** · [简体中文](https://github.com/KevinZonda/paseo-tui/blob/main/README.zh-CN.md)
 
 A terminal client for [Paseo](https://github.com/getpaseo/paseo). Switch between coding agents, inspect the changes they make, and approve tool requests without losing the message you were typing.
 
-![Paseo TUI showing sessions grouped by project, a retry delay fix, its test output, and a draft follow-up](docs/screenshots/workspace-en.png)
+![Paseo Code showing sessions grouped by project, a retry delay fix, its test output, and a draft follow-up](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/workspace-en.png)
 
 *The screenshots use offline sample sessions. The interface defaults to Simplified Chinese. Type `/language en` for English or `/language zh` to switch back.*
 
 ## Install and try it offline
 
-You'll need **Node.js 22.19 or later**, npm, Git, and an interactive terminal. The demo keeps sample sessions in memory. You can try it without a Paseo host or an API key.
+You'll need **Node.js 22.19 or later**, npm and an interactive terminal. The demo keeps sample sessions in memory. You can try it without a Paseo host or an API key.
 
 ```sh
-npm install -g github:KevinZonda/paseo-tui
-ptui --demo
+npm install -g paseo-code
+paseo-code --demo
 ```
 
-The installer builds both `ptui` and `paseo-tui`. If npm reports `EALLOWGIT`, allow the Git dependency for this install only.
+To try it without installing globally, run `npx paseo-code --demo`. After a global install, `ptui`, `paseocode` and `paseo-tui` all run the same CLI. Existing settings and drafts stay in `~/.paseo-tui`.
 
-```sh
-npm install -g --allow-git=root github:KevinZonda/paseo-tui
-```
+If you previously installed this project globally from `github:KevinZonda/paseo-tui`, run `npm uninstall -g paseo-tui` first to free the old command names. The npm package named `paseo-tui` belongs to a different project.
 
 Try typing half a message. Press **Tab** to visit the next session, then **Shift+Tab** to come back. Your draft, cursor position, and attached images stay with that session until you quit. Press **Ctrl+O** to see what the agent read or changed.
 
@@ -29,21 +27,21 @@ Try typing half a message. Press **Tab** to visit the next session, then **Shift
 
 | Find a session | Review a request |
 | --- | --- |
-| ![The session picker lists recent conversations and their working directories](docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](docs/screenshots/approval-en.png) |
+| ![The session picker lists recent conversations and their working directories](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/approval-en.png) |
 | Press **F3** and type to search. For a persistent project list, press **Ctrl+B** in a terminal at least 88 columns wide. | Press **Ctrl+P** to find a pending request, then **Ctrl+G** to review it. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. |
 
 For a question or a request with custom actions, follow the choices shown in the panel. You can switch to another session while the agent waits for your answer.
 
 ## Connect to Paseo
 
-Start the [Paseo daemon](https://github.com/getpaseo/paseo) on the machine where your agents run. Paseo TUI uses the providers, models, and working directories on that host. The default endpoint is `ws://127.0.0.1:6767/ws`.
+Start the [Paseo daemon](https://github.com/getpaseo/paseo) on the machine where your agents run. Paseo Code uses the providers, models, and working directories on that host. The default endpoint is `ws://127.0.0.1:6767/ws`.
 
 ```sh
 ptui --check
 ptui
 ```
 
-The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, type your first message. Paseo TUI uses `PASEO_MODEL` or the model you last chose on this host. If neither is set, pick a model to send or press **Esc** to keep your draft. **F3** opens the session list.
+The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, type your first message. Paseo Code uses `PASEO_MODEL` or the model you last chose on this host. If neither is set, pick a model to send or press **Esc** to keep your draft. **F3** opens the session list.
 
 For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_PASSWORD` if the host requires a password.
 
@@ -175,7 +173,7 @@ Use your terminal's paste shortcut for text. **Ctrl+C** copies a selection or ex
 <details>
 <summary>Custom themes and settings</summary>
 
-Paseo TUI saves preferences to `~/.paseo-tui/settings.json`. Set `PASEO_TUI_HOME` to use a different directory. The default theme follows the terminal background and falls back to dark.
+Paseo Code saves preferences to `~/.paseo-tui/settings.json`. Set `PASEO_TUI_HOME` to use a different directory. The default theme follows the terminal background and falls back to dark.
 
 Save this Kimi-compatible theme as `~/.paseo-tui/themes/lake.json` and run `/theme lake`.
 
@@ -194,7 +192,7 @@ Save this Kimi-compatible theme as `~/.paseo-tui/themes/lake.json` and run `/the
 <details>
 <summary>Development and upstream code</summary>
 
-For a local checkout, run the following commands. The final step makes both commands available on your PATH and is optional. Run `npm run build` after editing the source.
+To install the development version from GitHub, run `npm install -g --allow-git=root github:KevinZonda/paseo-tui`. For a local checkout, run the following commands. The final step makes the commands available on your PATH and is optional. Run `npm run build` after editing the source.
 
 ```sh
 git clone https://github.com/KevinZonda/paseo-tui.git
@@ -215,6 +213,7 @@ npm link
 | --- | --- |
 | `npm run dev -- --demo` | Run the demo from TypeScript |
 | `npm run check` | Check types |
+| `npm run pack:release` | Build the npm tarball under `.cache/` without development dependencies or install scripts |
 | `npm test` | Test interactions and session updates |
 | `npm run test:vendor` | Run selected upstream tests |
 | `node --import tsx scripts/smoke.ts` | Render an existing host session without sending a message |
@@ -226,4 +225,4 @@ Keep integration code in [src](src/) and upstream sources in [vendor/kimi](vendo
 
 ## License
 
-Paseo TUI is licensed under [GPL-3.0-only](LICENSE). Third-party components retain their licenses, including [Kimi Code (MIT)](vendor/kimi/LICENSE), [pi-tui (MIT)](vendor/kimi/packages/pi-tui/LICENSE), and [Paseo SDK (Apache-2.0)](https://github.com/getpaseo/paseo/blob/main/LICENSE).
+Paseo Code is licensed under [GPL-3.0-only](LICENSE). Third-party components retain their licenses, including [Kimi Code (MIT)](vendor/kimi/LICENSE), [pi-tui (MIT)](vendor/kimi/packages/pi-tui/LICENSE), and [Paseo SDK (Apache-2.0)](https://github.com/getpaseo/paseo/blob/main/LICENSE).

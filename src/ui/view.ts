@@ -69,7 +69,7 @@ export const help: Line[] = [
     get text() {
       return tr(
         [
-          "## Paseo TUI  ·  快捷键",
+          "## Paseo Code  ·  快捷键",
           "**F3** 浏览会话，**Tab / Shift+Tab** 切换会话，**Ctrl+B** 切换侧栏。**Ctrl+P** 跳到待审批会话，**Ctrl+N** 浏览通知，**Ctrl+G** 处理请求。",
           "**Enter** 发送（运行中排队），**Ctrl+S** 追加指令，**Esc** 中断生成。**Shift+Enter** 换行，**Ctrl+E** 在外部编辑器中编辑草稿，**Ctrl+V** 粘贴图片。",
           "**Ctrl+F** 搜索对话，**PgUp / PgDn** 滚动，**Ctrl+O** 切换工具详情。**Ctrl+C** 复制选区，**Alt+C** 复制最近一轮回复，**Alt+B** 复制最后一个代码块。",
@@ -79,7 +79,7 @@ export const help: Line[] = [
           commandHelp(),
         ].join("\n\n"),
         [
-          "## Paseo TUI  ·  Shortcuts",
+          "## Paseo Code  ·  Shortcuts",
           "**F3** lists sessions. **Tab / Shift+Tab** switches sessions and **Ctrl+B** toggles the sidebar. **Ctrl+P** jumps to a pending request. **Ctrl+N** browses updates and **Ctrl+G** handles a request.",
           "**Enter** sends or queues a message. **Ctrl+S** steers a running turn and **Esc** stops it. **Shift+Enter** inserts a line break. **Ctrl+E** opens your editor and **Ctrl+V** pastes an image.",
           "**Ctrl+F** searches the conversation. **PgUp / PgDn** scrolls. **Ctrl+O** toggles tool details. **Ctrl+C** copies a selection, **Alt+C** the last reply and **Alt+B** the last code block.",

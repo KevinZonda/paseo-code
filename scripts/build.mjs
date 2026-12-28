@@ -13,7 +13,7 @@ await build({
   outfile,
   banner: {
     js: `#!/usr/bin/env node
-// Paseo TUI — SPDX-License-Identifier: GPL-3.0-only
+// Paseo Code — SPDX-License-Identifier: GPL-3.0-only
 // Source: https://github.com/KevinZonda/paseo-tui
 // See LICENSE, LICENSE.kimi and LICENSE.pi-tui for license terms and notices.`,
   },

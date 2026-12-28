@@ -1,27 +1,25 @@
-# Paseo TUI
+# Paseo Code
 
 [English](README.md) · **简体中文**
 
 在一个终端里管理多个 [Paseo](https://github.com/getpaseo/paseo) 编程会话。消息写到一半，也能切到另一个项目查看代码改动、处理审批，再回来接着写。
 
-![Paseo TUI 左侧按项目列出会话，右侧展示重试间隔的代码改动、测试结果和待发送的追问](docs/screenshots/workspace-zh.png)
+![Paseo Code 左侧按项目列出会话，右侧展示重试间隔的代码改动、测试结果和待发送的追问](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/workspace-zh.png)
 
 *截图使用离线示例会话。界面默认使用简体中文，输入 `/language en` 切换到英文，输入 `/language zh` 切回中文。*
 
 ## 安装并试用离线演示
 
-准备好 **Node.js 22.19 或更高版本**、npm、Git 和一个交互式终端。演示会话只保存在内存中，无需启动 Paseo 主机，也无需 API 密钥。
+准备好 **Node.js 22.19 或更高版本**、npm 和一个交互式终端。演示会话只保存在内存中，无需启动 Paseo 主机，也无需 API 密钥。
 
 ```sh
-npm install -g github:KevinZonda/paseo-tui
-ptui --demo
+npm install -g paseo-code
+paseo-code --demo
 ```
 
-安装后可以用 `ptui` 或 `paseo-tui` 启动。如果 npm 提示 `EALLOWGIT`，可以仅为这次安装允许直接指定的 Git 依赖。
+想先体验，可以直接运行 `npx paseo-code --demo`。全局安装后，`ptui`、`paseocode` 和 `paseo-tui` 都能启动同一个 CLI。已有设置和草稿仍保存在 `~/.paseo-tui`。
 
-```sh
-npm install -g --allow-git=root github:KevinZonda/paseo-tui
-```
+如果之前从 `github:KevinZonda/paseo-tui` 全局安装了本项目，请先运行 `npm uninstall -g paseo-tui`，避免旧命令冲突。npm 上的 `paseo-tui` 属于另一个项目。
 
 先写半句话，按 **Tab** 切到下一个会话，再按 **Shift+Tab** 返回。每个会话都会保留自己的草稿、光标位置和图片，直到退出程序。按 **Ctrl+O** 可以展开工具调用，查看智能体读了哪些文件、改了哪些代码。
 
@@ -29,14 +27,14 @@ npm install -g --allow-git=root github:KevinZonda/paseo-tui
 
 | 查找会话 | 处理审批 |
 | --- | --- |
-| ![会话选择器列出最近的对话和对应工作目录](docs/screenshots/sessions-zh.png) | ![读取文件的审批面板，显示文件路径以及允许一次和拒绝选项](docs/screenshots/approval-zh.png) |
+| ![会话选择器列出最近的对话和对应工作目录](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/sessions-zh.png) | ![读取文件的审批面板，显示文件路径以及允许一次和拒绝选项](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/approval-zh.png) |
 | 按 **F3**，直接输入关键词搜索。终端宽度达到 88 列时，按 **Ctrl+B** 可打开按项目分组的侧栏。 | 按 **Ctrl+P** 跳到等待处理的会话，再按 **Ctrl+G** 查看请求。对于普通审批，按 **Y** 允许一次，**N** 拒绝，**Esc** 返回并保留请求。 |
 
 遇到智能体提问或带自定义选项的审批时，按照面板提示作答。也可以先切到其他会话，稍后回来处理。
 
 ## 连接 Paseo
 
-在运行智能体的机器上启动 [Paseo daemon](https://github.com/getpaseo/paseo)。Paseo TUI 使用该主机上的服务提供方、模型和工作目录，默认连接 `ws://127.0.0.1:6767/ws`。
+在运行智能体的机器上启动 [Paseo daemon](https://github.com/getpaseo/paseo)。Paseo Code 使用该主机上的服务提供方、模型和工作目录，默认连接 `ws://127.0.0.1:6767/ws`。
 
 ```sh
 ptui --check
@@ -175,7 +173,7 @@ ptui -c -p "总结这次改动" --output-format stream-json
 <details>
 <summary>自定义主题与设置</summary>
 
-Paseo TUI 将偏好设置保存到 `~/.paseo-tui/settings.json`，可通过 `PASEO_TUI_HOME` 更改目录。默认主题跟随终端背景，无法识别时使用深色。
+Paseo Code 将偏好设置保存到 `~/.paseo-tui/settings.json`，可通过 `PASEO_TUI_HOME` 更改目录。默认主题跟随终端背景，无法识别时使用深色。
 
 自定义主题兼容 Kimi 的 JSON 格式。将下面的内容保存为 `~/.paseo-tui/themes/lake.json`，再输入 `/theme lake` 即可使用。
 
@@ -194,7 +192,7 @@ Paseo TUI 将偏好设置保存到 `~/.paseo-tui/settings.json`，可通过 `PAS
 <details>
 <summary>开发、测试与上游源码</summary>
 
-从源码运行时可使用以下命令。最后一步 `npm link` 可选，用于在任意目录启动 CLI。修改源码后运行 `npm run build` 重新构建。
+从 GitHub 安装开发版可运行 `npm install -g --allow-git=root github:KevinZonda/paseo-tui`。从源码运行时可使用以下命令。最后一步 `npm link` 可选，用于在任意目录启动 CLI。修改源码后运行 `npm run build` 重新构建。
 
 ```sh
 git clone https://github.com/KevinZonda/paseo-tui.git
@@ -215,6 +213,7 @@ npm link
 | --- | --- |
 | `npm run dev -- --demo` | 从 TypeScript 源码运行演示 |
 | `npm run check` | 检查类型 |
+| `npm run pack:release` | 在 `.cache/` 生成不含开发依赖和安装脚本的 npm 发布包 |
 | `npm test` | 测试界面交互和会话更新 |
 | `npm run test:vendor` | 运行选定的上游测试 |
 | `node --import tsx scripts/smoke.ts` | 在虚拟终端渲染主机上的已有会话，不发送消息 |
@@ -226,4 +225,4 @@ npm link
 
 ## 许可证
 
-Paseo TUI 采用 [GPL-3.0-only](LICENSE)。第三方组件保留各自的许可证，包括 [Kimi Code（MIT）](vendor/kimi/LICENSE)、[pi-tui（MIT）](vendor/kimi/packages/pi-tui/LICENSE) 和 [Paseo SDK（Apache-2.0）](https://github.com/getpaseo/paseo/blob/main/LICENSE)。
+Paseo Code 采用 [GPL-3.0-only](LICENSE)。第三方组件保留各自的许可证，包括 [Kimi Code（MIT）](vendor/kimi/LICENSE)、[pi-tui（MIT）](vendor/kimi/packages/pi-tui/LICENSE) 和 [Paseo SDK（Apache-2.0）](https://github.com/getpaseo/paseo/blob/main/LICENSE)。

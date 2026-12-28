@@ -8,7 +8,7 @@ import type { Agent, Host } from "../core/model.ts";
 import { streamPrompt, type StreamEvent } from "./stream.ts";
 import { createWorktree, validateWorktree } from "../features/worktree.ts";
 
-export const help = `Usage: ptui [directory] [options]    (also: paseo-tui)
+export const help = `Usage: paseo-code [directory] [options]    (also: ptui, paseocode, paseo-tui)
 
   [directory]          Open a path relative to the host's default directory
 

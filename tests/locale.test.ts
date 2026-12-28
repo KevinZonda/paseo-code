@@ -101,7 +101,7 @@ test("desktop notifications cover transitions and do not replay initial state or
   assert.match(output[1], /Turn finished/);
   assert.match(output[2], /Turn failed/);
   for (const entry of output) {
-    assert.match(entry, /^\x1b\]9;Paseo TUI[^\x1b\x07]+Build[^\x1b\x07]*\x07$/);
+    assert.match(entry, /^\x1b\]9;Paseo Code[^\x1b\x07]+Build[^\x1b\x07]*\x07$/);
     assert.doesNotMatch(entry, /secret/);
   }
   state.terminalState.supportsOsc9 = false;
