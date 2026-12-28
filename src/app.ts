@@ -4,8 +4,9 @@ import { parseInput } from "./core/commands.ts";
 import { bindCommands } from "./features/commands.ts";
 import { Session } from "./core/session.ts";
 import { Drafts, type FirstPrompt } from "./core/drafts.ts";
-import { menu as showChoices } from "./menu.ts";
-import { savedHosts, target, defaultURL, type HostRoute } from "./hosts.ts";
+import { HostSwitcher, type SwitchHost } from "./features/hosts.ts";
+import { SessionBrowser } from "./features/session-browser.ts";
+import { watchSession } from "./core/connection.ts";
 import {
   ProcessTerminal,
   type Component,
@@ -13,7 +14,7 @@ import {
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
-import { directory, findSession, type Launch } from "./cli.ts";
+import { findSession, type Launch } from "./cli.ts";
 import { clipboard } from "./clipboard.ts";
 import {
   errorText,
@@ -43,7 +44,6 @@ import {
   type Composer,
   type TUIState,
   setEditorSlot,
-  SessionPickerComponent,
   currentTheme,
   installTerminalThemeTracking,
   getBuiltInPalette,
@@ -64,7 +64,6 @@ export class App {
   private state: TUIState;
   private editor: Composer;
   private transcript: Transcript;
-  private queueStop?: () => void;
   private layout: Layout;
   private queue: string[] = [];
   private panel?: Component;
@@ -75,9 +74,8 @@ export class App {
   private answering = new Set<string>();
   private session: Session;
   private drafts: Drafts;
-  private switchingHost = false;
-  private pinned = new Set<string>();
-  private favorites = new Set<string>();
+  private browser: SessionBrowser;
+  private switcher: HostSwitcher;
   private lastModel?: string;
   private rows: Line[] = [];
   private notice = "";
@@ -86,9 +84,8 @@ export class App {
   private stopping = new Set<string>();
   private showingHelp = false;
   private unsubscribe?: () => void;
-  private tick?: NodeJS.Timeout;
+  private stopStatus?: () => void;
   private quitArmed = false;
-  private lastState = "";
   private clearTimer?: NodeJS.Timeout;
 
   constructor(
@@ -97,10 +94,7 @@ export class App {
     private exit: () => void,
     private clipIO = clipboard,
     private launch?: Launch,
-    private switchHost?: (
-      route: HostRoute,
-      current: () => boolean,
-    ) => Promise<void>,
+    switchHost?: SwitchHost,
   ) {
     this.session = new Session(host);
     let warning: unknown;
@@ -113,6 +107,13 @@ export class App {
     this.state = shell.state;
     this.editor = shell.editor;
     this.drafts = new Drafts(this.editor, this.state, host, this.error);
+    this.browser = new SessionBrowser(
+      this.session,
+      host,
+      (id) => this.select(id),
+      this.notify,
+    );
+    this.switcher = new HostSwitcher(this.drafts, switchHost);
     this.transcript = new Transcript(this.ui, this.state);
     this.transcript.onOlder = () => {
       if (this.id && !this.stopped && !this.approval && !this.showingHelp)
@@ -168,7 +169,7 @@ export class App {
     return this.session.kind === "closed";
   }
   private get opening() {
-    return this.switchingHost || this.session.kind === "creating";
+    return this.switcher.busy || this.session.kind === "creating";
   }
   private get cwd() {
     return this.session.cwd ?? this.launch?.cwd ?? process.cwd();
@@ -249,50 +250,6 @@ export class App {
     setEditorSlot(this.state, view);
     this.ui.setFocus(view);
     this.ui.requestRender();
-  }
-  private sessions(filter = "") {
-    const cwd = directory(this.cwd);
-    const list = this.agents.filter((a) =>
-      filter === "." || filter === "project"
-        ? directory(a.cwd) === cwd
-        : filter === "favorites"
-          ? this.favorites.has(a.id)
-          : filter === "pinned"
-            ? this.pinned.has(a.id)
-            : !filter || a.cwd.toLowerCase().includes(filter.toLowerCase()),
-    );
-    list.sort(
-      (a, b) => Number(this.pinned.has(b.id)) - Number(this.pinned.has(a.id)),
-    );
-    if (filter && !list.length) {
-      this.notify(tr("无匹配会话", "No matching sessions"));
-      return;
-    }
-    this.showPanel(
-      new SessionPickerComponent({
-        sessions: list.map((a) => ({
-          id: a.id,
-          title:
-            (this.pinned.has(a.id) ? "↑ " : "") +
-            (this.favorites.has(a.id) ? "★ " : "") +
-            name(a),
-          work_dir: flat(a.cwd),
-          updated_at: a.updatedAt ? Date.parse(a.updatedAt) : 0,
-        })),
-        loading: false,
-        currentSessionId: this.id,
-        scope: "all",
-        showTabs: false,
-        layout: { maxBodyRows: Math.max(3, this.terminal.rows - 11) },
-        requestRender: () => this.ui.requestRender(),
-        onSelect: ({ id }) => {
-          this.showPanel();
-          if (this.agents.some((a) => a.id === id)) this.select(id);
-          else this.notify(tr("会话已关闭", "Session closed"));
-        },
-        onCancel: () => this.showPanel(),
-      }),
-    );
   }
   private menu(section = "") {
     this.showPanel(
@@ -440,8 +397,7 @@ export class App {
   private select(id: string, force = false) {
     if (this.stopped || (!force && id === this.id)) return;
     this.unsubscribe?.();
-    this.queueStop?.();
-    this.queueStop = undefined;
+    this.unsubscribe = undefined;
     this.queue = [];
     this.transcript.clear();
     const cwd = id ? this.cwd : (this.launch?.cwd ?? process.cwd());
@@ -460,28 +416,18 @@ export class App {
     this.display();
     this.ui.scrollToBottom();
     if (id)
-      this.queueStop = this.host.watchQueue?.(
-        id,
-        (items) => {
-          if (this.stopped || id !== this.id) return;
+      this.unsubscribe = watchSession(this.host, id, {
+        queue: (items) => {
           this.queue = items;
           this.refreshDock();
           this.ui.requestRender();
         },
-        (e) => {
-          if (!this.stopped && this.id === id) this.error(e);
-        },
-      );
-    if (id)
-      this.unsubscribe = this.host.watch(
-        id,
-        (rows) => {
-          if (this.stopped || this.id !== id) return;
-          this.rows = rows.length ? rows : blank;
+        rows: (rows) => {
+          this.rows = rows;
           this.display();
         },
-        (e) => {
-          if (this.stopped || this.id !== id) return;
+        error: this.error,
+        timelineError: (e) => {
           this.rows = [
             {
               role: "error",
@@ -491,22 +437,7 @@ export class App {
           ];
           this.display();
         },
-      );
-  }
-  private cycle(direction: number, pending = false) {
-    const list = pending
-      ? this.agents.filter((a) => a.pendingPermissions.length)
-      : this.agents;
-    if (!list.length) {
-      this.notify(
-        pending
-          ? tr("没有待审批请求", "No pending requests")
-          : tr("暂无会话", "No sessions"),
-      );
-      return;
-    }
-    const pos = list.findIndex((a) => a.id === this.id);
-    this.select(list[(pos + direction + list.length) % list.length].id);
+      });
   }
   private key(data: string): boolean {
     if (matchesKey(data, "ctrl+c") && this.ui.hasActiveSelection()) {
@@ -553,13 +484,13 @@ export class App {
         this.ui.requestRender();
         break;
       case "previous":
-        this.cycle(-1);
+        this.browser.cycle(-1);
         break;
       case "next":
-        this.cycle(1);
+        this.browser.cycle(1);
         break;
       case "pending":
-        this.cycle(1, true);
+        this.browser.cycle(1, true);
         break;
       case "closeHelp":
         this.showingHelp = false;
@@ -687,53 +618,6 @@ export class App {
       },
     };
   }
-  private hosts(arg: string) {
-    const switchTo = this.switchHost;
-    if (!switchTo)
-      throw Error(
-        tr("演示模式无法切换主机", "Host switching unavailable in demo"),
-      );
-    const ctx = this.context();
-    const choose = async (alias: string) => {
-      if (this.drafts.unsaved())
-        throw Error(
-          tr(
-            "请先处理未保存的草稿、附件和进行中的操作",
-            "Resolve unsaved drafts, attachments and pending actions first",
-          ),
-        );
-      const route =
-        alias === "@default"
-          ? target(undefined, process.env.PASEO_URL ?? defaultURL)
-          : target(alias);
-      this.switchingHost = true;
-      try {
-        this.notify(tr("正在连接 ", "Connecting to ") + alias);
-        await switchTo(route, ctx.current);
-      } finally {
-        this.switchingHost = false;
-      }
-    };
-    if (arg) return choose(arg);
-    showChoices(
-      ctx,
-      tr("切换主机", "Switch host"),
-      [
-        ...savedHosts().map((h) => ({
-          label: h.name,
-          description: [h.kind, h.cwd].filter(Boolean).join(" · "),
-          select: () => choose(h.name),
-        })),
-        {
-          label: "@default",
-          description: "PASEO_URL / localhost",
-          select: () => choose("@default"),
-        },
-      ],
-      tr("使用 ptui host add 添加主机", "Add hosts with ptui host add"),
-      true,
-    );
-  }
   private quit() {
     if (this.drafts.unsaved() && !this.quitArmed) {
       this.quitArmed = true;
@@ -781,21 +665,9 @@ export class App {
     if (!content) throw Error(tr("没有可复制的内容", "Nothing to copy"));
     this.notify(await this.clipIO.copy(content));
   }
-  private toggleMark(group: "pinned" | "favorites") {
-    if (!this.active) throw Error(tr("请先选择会话", "Select a session"));
-    const set = this[group],
-      add = this.host.store?.toggle(this.id, group) ?? !set.has(this.id);
-    if (add) set.add(this.id);
-    else set.delete(this.id);
-    this.notify(
-      (group === "pinned" ? "/pin" : "/favorite") +
-        " · " +
-        (add ? "on" : "off"),
-    );
-  }
   private readonly execute = bindCommands(
     {
-      host: (arg) => this.hosts(arg),
+      host: (arg) => this.switcher.choose(this.context(), arg),
       stop: () => this.interrupt(),
       language: (arg) => {
         if (!arg) return this.menu("language");
@@ -808,10 +680,10 @@ export class App {
         return this.updateSettings({ notifications: arg === "on" });
       },
       edit: () => editDraft(this.context()),
-      pin: () => this.toggleMark("pinned"),
-      favorite: () => this.toggleMark("favorites"),
-      favorites: () => this.sessions("favorites"),
-      resume: (arg) => this.sessions(arg),
+      pin: () => this.browser.toggle("pinned"),
+      favorite: () => this.browser.toggle("favorites"),
+      favorites: () => this.browser.show(this.context(), "favorites"),
+      resume: (arg) => this.browser.show(this.context(), arg),
       settings: () => this.menu(),
       theme: (arg) =>
         arg ? this.updateSettings({ theme: arg }) : this.menu("theme"),
@@ -830,20 +702,7 @@ export class App {
       },
       copy: () => this.copy(false),
       code: () => this.copy(true),
-      find: (arg) => {
-        const query = arg.toLowerCase();
-        const target = this.agents.find((a) =>
-          [a.id, a.cwd, name(a)].some((s) => s.toLowerCase().includes(query)),
-        );
-        if (!target || !query)
-          throw Error(
-            tr(
-              "未找到会话，请输入标题、路径或 ID",
-              "No matching session. Enter a title, path or ID.",
-            ),
-          );
-        this.select(target.id);
-      },
+      find: (arg) => this.browser.find(arg),
     },
     () => {
       this.drafts.current.busy = true;
@@ -950,14 +809,11 @@ export class App {
         },
         (bg) => currentTheme.setTerminalBackground(bg),
       );
-    this.tick = setInterval(() => {
-      const state = this.host.state();
-      if (state !== this.lastState) {
-        this.lastState = state;
-        this.refreshHint();
-        this.ui.requestRender();
-      }
-    }, 750);
+    this.stopStatus = this.host.onStatus?.(() => {
+      if (this.stopped) return;
+      this.refreshHint();
+      this.ui.requestRender();
+    });
     await this.host.connect((agents) => {
       if (this.stopped) return;
       if (this.session.ready) notifyChanges(this.state, this.agents, agents);
@@ -968,8 +824,6 @@ export class App {
       } else if (change === "removed") {
         this.unsubscribe?.();
         this.unsubscribe = undefined;
-        this.queueStop?.();
-        this.queueStop = undefined;
         this.queue = [];
         this.approval = undefined;
         this.showPanel();
@@ -981,11 +835,8 @@ export class App {
       this.display();
     }, this.error);
     if (this.stopped) return;
-    if (this.host.store) {
-      this.pinned = new Set(this.host.store.ids("pinned"));
-      this.favorites = new Set(this.host.store.ids("favorites"));
-      this.lastModel = this.host.store.model;
-    }
+    this.browser.load();
+    this.lastModel = this.host.store?.model;
     const launch = this.launch;
     if (launch?.worktree !== undefined) {
       launch.cwd = await createWorktree(
@@ -1003,7 +854,7 @@ export class App {
     // The create response and the catalog update may arrive in either order.
     if (launch?.model) this.remember(launch.model);
     this.select(id ?? "", true);
-    if (launch?.session === "") this.sessions();
+    if (launch?.session === "") this.browser.show(this.context());
     else if (launch?.worktree !== undefined && !id)
       await models(this.context(), "/new", "").catch(this.error);
   }
@@ -1011,14 +862,13 @@ export class App {
     if (this.stopped) return;
     this.drafts.close();
     this.session.close();
-    clearInterval(this.tick);
+    this.stopStatus?.();
     clearTimeout(this.clearTimer);
     setMarkdownAltScreenActive(false);
     setMarkdownRenderRequester(() => {});
     this.stopTracking?.();
     const disposing = this.disposePanel();
     this.layout.dispose();
-    this.queueStop?.();
     this.transcript.clear();
     this.ui.stop({ preserveScreen: true });
     this.unsubscribe?.();

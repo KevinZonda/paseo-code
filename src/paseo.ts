@@ -31,6 +31,23 @@ export class PaseoHost implements Host {
     this.sdk = createPaseoApi(this.daemon);
     this.services = createServices(this.sdk, this.daemon);
   }
+  onStatus(listener: () => void) {
+    // Coalesce nested notifications when the identity guard closes a connection.
+    let pending = false,
+      active = true;
+    const release = this.daemon.subscribeConnectionStatus(() => {
+      if (pending) return;
+      pending = true;
+      queueMicrotask(() => {
+        pending = false;
+        if (active) listener();
+      });
+    });
+    return () => {
+      active = false;
+      release();
+    };
+  }
   state() {
     if (this.identityChanged) return "identity-changed";
     return this.daemon.getConnectionState().status;

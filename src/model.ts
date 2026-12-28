@@ -44,6 +44,7 @@ export interface Host {
   older?(id: string, all?: boolean): Promise<void>;
   rewind?(id: string, messageId: string): Promise<void>;
   state(): string;
+  onStatus?(listener: () => void): () => void;
   connect(list: Listener, error: (e: unknown) => void): Promise<void>;
   watchQueue?(
     id: string,

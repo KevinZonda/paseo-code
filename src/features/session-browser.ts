@@ -1,0 +1,114 @@
+import type { Session } from "../core/session.ts";
+import type { FeatureContext } from "../feature.ts";
+import type { Host } from "../model.ts";
+import { directory } from "../cli.ts";
+import { tr } from "../locale.ts";
+import { SessionPickerComponent } from "../kimi.ts";
+import { flat, name } from "../view.ts";
+
+export class SessionBrowser {
+  private pinned = new Set<string>();
+  private favorites = new Set<string>();
+  constructor(
+    private session: Session,
+    private host: Host,
+    private select: (id: string) => void,
+    private notify: (text: string) => void,
+  ) {}
+  load() {
+    this.pinned = new Set(this.host.store?.ids("pinned"));
+    this.favorites = new Set(this.host.store?.ids("favorites"));
+  }
+  show(ctx: FeatureContext, filter = "") {
+    const cwd = directory(ctx.cwd);
+    const list = this.session.agents.filter((a) =>
+      filter === "." || filter === "project"
+        ? directory(a.cwd) === cwd
+        : filter === "favorites"
+          ? this.favorites.has(a.id)
+          : filter === "pinned"
+            ? this.pinned.has(a.id)
+            : !filter || a.cwd.toLowerCase().includes(filter.toLowerCase()),
+    );
+    list.sort(
+      (a, b) => Number(this.pinned.has(b.id)) - Number(this.pinned.has(a.id)),
+    );
+    if (filter && !list.length) {
+      this.notify(tr("无匹配会话", "No matching sessions"));
+      return;
+    }
+    ctx.show(
+      new SessionPickerComponent({
+        sessions: list.map((a) => ({
+          id: a.id,
+          title:
+            (this.pinned.has(a.id) ? "↑ " : "") +
+            (this.favorites.has(a.id) ? "★ " : "") +
+            name(a),
+          work_dir: flat(a.cwd),
+          updated_at: a.updatedAt ? Date.parse(a.updatedAt) : 0,
+        })),
+        loading: false,
+        currentSessionId: this.session.id,
+        scope: "all",
+        showTabs: false,
+        layout: { maxBodyRows: Math.max(3, ctx.terminal.rows - 11) },
+        requestRender: () => ctx.ui.requestRender(),
+        onSelect: ({ id }) => {
+          if (!ctx.current()) return;
+          ctx.show();
+          if (this.session.agents.some((a) => a.id === id)) this.select(id);
+          else this.notify(tr("会话已关闭", "Session closed"));
+        },
+        onCancel: () => ctx.show(),
+      }),
+    );
+  }
+
+  cycle(direction: number, pending = false) {
+    const list = pending
+      ? this.session.agents.filter((a) => a.pendingPermissions.length)
+      : this.session.agents;
+    if (!list.length) {
+      this.notify(
+        pending
+          ? tr("没有待审批请求", "No pending requests")
+          : tr("暂无会话", "No sessions"),
+      );
+      return;
+    }
+    const pos = list.findIndex((a) => a.id === this.session.id);
+    this.select(list[(pos + direction + list.length) % list.length].id);
+  }
+
+  toggle(group: "pinned" | "favorites") {
+    if (!this.session.active)
+      throw Error(tr("请先选择会话", "Select a session"));
+    const set = this[group],
+      add =
+        this.host.store?.toggle(this.session.id, group) ??
+        !set.has(this.session.id);
+    if (add) set.add(this.session.id);
+    else set.delete(this.session.id);
+    this.notify(
+      (group === "pinned" ? "/pin" : "/favorite") +
+        " · " +
+        (add ? "on" : "off"),
+    );
+  }
+
+  find(arg: string) {
+    const query = arg.toLowerCase();
+    const target = this.session.agents.find((a) =>
+      [a.id, a.cwd, name(a)].some((s) => s.toLowerCase().includes(query)),
+    );
+    if (!target || !query)
+      throw Error(
+        tr(
+          "未找到会话，请输入标题、路径或 ID",
+          "No matching session. Enter a title, path or ID.",
+        ),
+      );
+    this.select(target.id);
+  }
+}
