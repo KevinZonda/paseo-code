@@ -950,10 +950,7 @@ export class App {
         mode,
       );
       this.drafts.clearImages(d);
-      if (id === this.id) {
-        this.ui.scrollToBottom();
-        this.notify(tr("已提交", "Sent"));
-      }
+      if (id === this.id) this.ui.scrollToBottom();
     } catch (e) {
       if (!["/copy", "/code"].includes(raw)) d.editor.setText(input);
       this.error(e);
