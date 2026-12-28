@@ -103,6 +103,7 @@ export class App {
   private drafts = new Map<string, Draft>();
   private id = "";
   private preferred?: string;
+  private unavailableCwd?: string;
   private opening = false;
   private draftKey = "startup";
   private pinned = new Set<string>();
@@ -212,6 +213,26 @@ export class App {
   private get active() {
     return this.agents.find((a) => a.id === this.id);
   }
+  private get cwd() {
+    return (
+      this.active?.cwd ??
+      this.unavailableCwd ??
+      this.launch?.cwd ??
+      process.cwd()
+    );
+  }
+  private get blockedReason() {
+    if (this.host.state() === "identity-changed")
+      return tr(
+        "主机身份已变化，已断开。用 /host 重新选择主机",
+        "Host identity changed. Disconnected. Select a host with /host.",
+      );
+    if (this.unavailableCwd !== undefined)
+      return tr(
+        "会话已不可用，已暂停发送。按 F3 选择会话或用 /restore 恢复",
+        "Session unavailable. Sending paused. Use F3 or /restore.",
+      );
+  }
   private draft() {
     let draft = this.drafts.get(this.draftKey);
     if (!draft) {
@@ -312,7 +333,7 @@ export class App {
     this.state.footer.setWarningHint(
       this.showingHelp
         ? tr("Esc 返回对话", "Esc to return")
-        : parts.join(" · "),
+        : (this.blockedReason ?? parts.join(" · ")),
     );
   }
   private refreshDock() {
@@ -409,9 +430,7 @@ export class App {
     this.ui.requestRender();
   }
   private sessions(filter = "") {
-    const cwd = directory(
-      this.active?.cwd ?? this.launch?.cwd ?? process.cwd(),
-    );
+    const cwd = directory(this.cwd);
     const list = this.agents.filter((a) =>
       filter === "." || filter === "project"
         ? directory(a.cwd) === cwd
@@ -601,6 +620,7 @@ export class App {
     if (this.stopped || (!force && id === this.id)) return;
     this.persist();
     this.preferred = undefined;
+    this.unavailableCwd = undefined;
     this.unsubscribe?.();
     this.queueStop?.();
     this.queueStop = undefined;
@@ -796,6 +816,10 @@ export class App {
       return true;
     }
     if (matchesKey(data, "ctrl+s")) {
+      if (this.blockedReason) {
+        this.notify(this.blockedReason);
+        return true;
+      }
       const draft = this.editor.getExpandedText().trim();
       if (draft) {
         this.editor.setText("");
@@ -839,7 +863,7 @@ export class App {
     return {
       host: this.host,
       agent: this.active,
-      cwd: this.active?.cwd ?? this.launch?.cwd ?? process.cwd(),
+      cwd: this.cwd,
       rows: this.rows,
       ui: this.ui,
       editor: this.editor,
@@ -918,7 +942,7 @@ export class App {
         );
       const route =
         alias === "@default"
-          ? target(undefined, process.env.PASEO_URL || defaultURL)
+          ? target(undefined, process.env.PASEO_URL ?? defaultURL)
           : target(alias);
       this.opening = true;
       try {
@@ -1036,6 +1060,28 @@ export class App {
     const cmd = commandName(word);
     const arg = raw.slice(word.length).trim();
     try {
+      const blocked = this.blockedReason;
+      if (
+        blocked &&
+        cmd !== "/host" &&
+        !["/quit", "/help", "/clear-images"].includes(raw)
+      ) {
+        const recovery =
+          this.host.state() !== "identity-changed" &&
+          [
+            "/restore",
+            "/resume",
+            "/find",
+            "/cd",
+            "/new",
+            "/favorites",
+          ].includes(cmd);
+        if (!recovery) {
+          d.editor.setText(input);
+          this.notify(blocked);
+          return;
+        }
+      }
       if (cmd === "/host") return await this.hosts(arg);
       if (cmd === "/stop") return await this.interrupt();
       if (cmd === "/language" || cmd === "/notifications") {
@@ -1234,6 +1280,7 @@ export class App {
     }, 750);
     await this.host.connect((agents) => {
       if (this.stopped) return;
+      const previous = this.active;
       if (this.ready) notifyChanges(this.state, this.agents, agents);
       const groups = new Map<string, Agent[]>();
       for (const a of agents) {
@@ -1245,7 +1292,22 @@ export class App {
       if (this.preferred && this.active) {
         this.preferred = undefined;
         configureEditor(this.editor, this.host, this.active);
-      } else if (this.id && !this.active && !this.preferred) this.select("");
+      } else if (previous && !this.active) {
+        // A catalog update is not user navigation. Keep this editor and its
+        // session key instead of silently loading the launch directory draft.
+        this.unavailableCwd = previous.cwd;
+        this.unsubscribe?.();
+        this.unsubscribe = undefined;
+        this.queueStop?.();
+        this.queueStop = undefined;
+        this.queue = [];
+        this.approval = undefined;
+        this.showPanel();
+        configureEditor(this.editor, this.host, undefined);
+      } else if (this.unavailableCwd !== undefined && this.active) {
+        this.select(this.id, true);
+        return;
+      }
       this.display();
     }, this.error);
     if (this.stopped) return;

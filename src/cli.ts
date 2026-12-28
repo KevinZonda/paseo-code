@@ -106,7 +106,9 @@ export function parseCli(argv: string[]) {
     if (seen.has(name)) throw Error("Duplicate option --" + name);
     seen.add(name);
   }
-  if (v.host !== undefined && (!v.host || v.url !== undefined || v.demo))
+  if (v.url !== undefined && !v.url.trim())
+    throw Error("Expected a non-empty --url");
+  if (v.host !== undefined && (!v.host.trim() || v.url !== undefined || v.demo))
     throw Error("Use --host <name> without --url or --demo");
   const session = v.session ?? v.resume;
   const modes = [

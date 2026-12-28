@@ -64,11 +64,16 @@ function env(key: string) {
   return process.env[key]!;
 }
 export function target(name?: string, url?: string): HostRoute {
-  if (name && url) throw Error("Choose --host or --url");
+  if (name !== undefined && url !== undefined)
+    throw Error("Choose --host or --url");
+  if (url !== undefined && !url.trim())
+    throw Error("Expected a non-empty --url");
+  if (name !== undefined && !name.trim())
+    throw Error("Expected a non-empty --host");
   const data = read();
-  const selected = name ?? (url ? undefined : data.active);
-  if (!selected) {
-    const connection = url || process.env.PASEO_URL || defaultURL;
+  const selected = name ?? (url === undefined ? data.active : undefined);
+  if (selected === undefined) {
+    const connection = url ?? process.env.PASEO_URL ?? defaultURL;
     parseHostTarget(connection);
     return {
       connection,

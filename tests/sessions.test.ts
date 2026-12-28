@@ -35,9 +35,17 @@ async function fixture(
   host = new Fake(),
   cwd = "/project",
   switchHost?: ConstructorParameters<typeof App>[5],
+  session?: string,
 ) {
   const term = new VirtualTerminal(110, 34, { matchVisibleWidth: true });
-  const app = new App(term, host, () => {}, undefined, { cwd }, switchHost);
+  const app = new App(
+    term,
+    host,
+    () => {},
+    undefined,
+    { cwd, session },
+    switchHost,
+  );
   const key = (s: string) => term.sendInput(s);
   const paste = (s: string) => key("\x1b[200~" + s + "\x1b[201~");
   const view = async () => {
@@ -127,6 +135,34 @@ test("text drafts, history, pins and favorites survive restart and are server sp
     await g.app.stop();
   }
 });
+test("external archive never replaces the current draft with the launch directory draft", async () => {
+  const host = new Fake();
+  host.store.remember("codex/test");
+  host.store.write("cwd:/start", "older draft", []);
+  const id = await host.create("codex/test", "/working");
+  const f = await fixture(host, "/start", undefined, id);
+  try {
+    f.paste("current draft");
+    assert.match(await f.view(), /current draft/);
+    await host.archive(id);
+    f.key("\r");
+    const screen = await f.view();
+    assert.match(screen, /current draft/);
+    assert.doesNotMatch(screen, /older draft/);
+    assert.deepEqual(host.sent, []);
+    f.key("\x13");
+    await f.view();
+    assert.deepEqual(host.sent, []);
+    await host.restore(id);
+    assert.match(await f.view(), /current draft/);
+    f.key("\r");
+    await f.view();
+    assert.deepEqual(host.sent, [[id, "current draft"]]);
+    assert.equal(host.store.read("cwd:/start").text, "older draft");
+  } finally {
+    await f.app.stop();
+  }
+});
 test("archive, restore and fork operate on selected identities", async () => {
   const f = await fixture(new Fake(), "~/BetterPaseo/PaseoTUI");
   try {
@@ -161,6 +197,9 @@ test("saved hosts select direct and pairing routes without printing credentials"
   ]);
   await hostCommand(["add", "away", pair, "--cwd", "/srv/app"]);
   await hostCommand(["use", "away"]);
+  assert.throws(() => target(undefined, ""), /non-empty/);
+  assert.throws(() => target(undefined, "   "), /non-empty/);
+  assert.throws(() => target(""), /non-empty/);
   assert.equal(target().cwd, "/srv/app");
   assert.equal(local(target().connection), false);
   assert.equal(parseHostTarget(target().connection).kind, "socket");

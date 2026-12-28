@@ -5,7 +5,7 @@ import {
   type PaseoAgentListResult,
   type PaseoClient,
 } from "@getpaseo/client";
-import { openHost } from "./transport.ts";
+import { openHost, pinServerIdentity } from "./transport.ts";
 import { SessionStore } from "./storage.ts";
 import { randomUUID } from "node:crypto";
 import type { Agent, Behavior, Host, Line, Listener, Photo } from "./model.ts";
@@ -227,14 +227,20 @@ export class PaseoHost implements Host {
   store?: SessionStore;
   readonly sdk: PaseoApi;
   private stopped = false;
+  private identityChanged = false;
+  private unpin: () => void;
   private unsubscribe?: () => void;
   private subscription?: PaseoAgentListResult["subscription"];
   constructor(url: string, password?: string) {
     // Share one socket between the SDK and the host-only operations.
     this.daemon = openHost(url, password);
+    this.unpin = pinServerIdentity(this.daemon, () => {
+      this.identityChanged = true;
+    });
     this.sdk = createPaseoApi(this.daemon);
   }
   state() {
+    if (this.identityChanged) return "identity-changed";
     return this.daemon.getConnectionState().status;
   }
   private async bounded<T>(operation: Promise<T>) {
@@ -459,6 +465,7 @@ export class PaseoHost implements Host {
         await this.sdk.dispose();
       } finally {
         await this.daemon.close();
+        this.unpin();
       }
     }
   }

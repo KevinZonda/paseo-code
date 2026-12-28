@@ -72,7 +72,11 @@ ptui host remove lab
 - `--from-env` stores only the variable name. For a separate password, add `--password-env LAB_PASSWORD`. Named hosts ignore the global `PASEO_PASSWORD`. Keep pairing links private. To save a password-free link from a pipe, use `ptui host add home --stdin`. Saved addresses and pairing data live in `~/.paseo-tui/hosts.json`.
 - Use `/cd` to browse the current host or `/cd /srv/project` to open a directory. A saved `--cwd` becomes the base for relative paths. Without one, a remote host starts at `~`. Use an absolute host path for exact directory matching with `-c`.
 
+If the server ID changes during reconnection, the client disconnects and pauses sending. Verify the endpoint before using `/host` to reconnect. If a session disappears, your draft stays with that session. Press **F3** to switch or use `/restore` to reopen an archived session.
+
 ## Command line
+
+An explicitly empty `--url` is an error. This prevents a script with an empty address variable from sending prompts to the default host.
 
 `ptui .` opens the current directory, just like `ptui`. Use `ptui ..` for the parent directory or `ptui ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
 
