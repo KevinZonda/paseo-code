@@ -4,10 +4,9 @@ import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
 import type { Component } from "@moonshot-ai/pi-tui";
 import { WorktreeFormComponent } from "#/tui/components/dialogs/worktree-form";
-import { ChoicePickerComponent } from "../src/kimi.ts";
-import type { FeatureContext } from "../src/feature.ts";
-import type { Host } from "../src/model.ts";
-import { createWorktree, validateWorktree, worktree } from "../src/worktree.ts";
+import { ChoicePickerComponent } from "../src/ui/kimi.ts";
+import type { FeatureContext } from "../src/features/feature.ts";
+import { createWorktree, validateWorktree, worktree } from "../src/features/worktree.ts";
 
 test("worktree refs support named branches, tags, hashes and generated names", () => {
   validateWorktree("feature/tui", "refs/tags/v0.4.1");

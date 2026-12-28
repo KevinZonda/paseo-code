@@ -1,7 +1,7 @@
 import type { PaseoApi } from "@getpaseo/client";
-import type { HostOperations } from "../transport.ts";
+import type { HostOperations } from "./transport.ts";
 import { readHistory } from "./timeline.ts";
-import { tr } from "../locale.ts";
+import { tr } from "../core/locale.ts";
 
 export function agentService(sdk: PaseoApi, daemon: HostOperations) {
   const ref = (id: string) => sdk.agents.ref(id);

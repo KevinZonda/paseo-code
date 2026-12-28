@@ -1,7 +1,7 @@
-import type { FeatureContext } from "./feature.ts";
+import type { FeatureContext } from "../features/feature.ts";
 import { ChoicePickerComponent } from "./kimi.ts";
 import { flat } from "./view.ts";
-import { tr } from "./locale.ts";
+import { tr } from "../core/locale.ts";
 export interface Item {
   label: string;
   description?: string;

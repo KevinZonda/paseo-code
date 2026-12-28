@@ -1,6 +1,6 @@
 import type { PaseoApi } from "@getpaseo/client";
-import type { Agent } from "../model.ts";
-import type { HostOperations } from "../transport.ts";
+import type { Agent } from "../core/model.ts";
+import type { HostOperations } from "./transport.ts";
 export function providerService(
   providers: PaseoApi["providers"],
   daemon: HostOperations,

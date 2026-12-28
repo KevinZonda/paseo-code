@@ -1,9 +1,9 @@
-import { hostPath } from "./hosts.ts";
+import { hostPath } from "../cli/hosts.ts";
 import { posix, win32 } from "node:path";
 import type { FeatureContext } from "./feature.ts";
-import { menu } from "./menu.ts";
-import { tr } from "./locale.ts";
-import { name, flat } from "./view.ts";
+import { menu } from "../ui/menu.ts";
+import { tr } from "../core/locale.ts";
+import { name, flat } from "../ui/view.ts";
 
 export async function sessionsCommand(
   ctx: FeatureContext,

@@ -1,4 +1,4 @@
-import type { Services } from "./paseo/services.ts";
+import type { Services } from "../paseo/services.ts";
 import type { SessionStore } from "./storage.ts";
 import type {
   PaseoAgentPermissionResponse,

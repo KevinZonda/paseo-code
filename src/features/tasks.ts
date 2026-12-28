@@ -3,10 +3,10 @@ import type {
   PaseoAgentQueueItem,
 } from "@getpaseo/client";
 import type { FeatureContext } from "./feature.ts";
-import type { Agent } from "./model.ts";
-import { menu, type Item } from "./menu.ts";
-import { tr } from "./locale.ts";
-import { clip, flat, name } from "./view.ts";
+import type { Agent } from "../core/model.ts";
+import { menu, type Item } from "../ui/menu.ts";
+import { tr } from "../core/locale.ts";
+import { clip, flat, name } from "../ui/view.ts";
 
 interface Samples {
   jobs: PaseoAgentBackgroundWorkItem[];

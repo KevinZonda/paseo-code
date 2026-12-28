@@ -12,9 +12,9 @@ import {
   DEFAULT_TRANSCRIPT_CONFIG,
   WheelScrollLinesSchema,
 } from "#/tui/config";
-import { getDataDir } from "./adapters/environment.ts";
+import { getDataDir } from "../adapters/environment.ts";
 import { LanguageSelectorComponent } from "#/tui/components/dialogs/language-selector";
-import { tr } from "./locale.ts";
+import { tr } from "../core/locale.ts";
 import {
   ChoicePickerComponent,
   ThemeSelectorComponent,

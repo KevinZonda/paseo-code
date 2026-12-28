@@ -1,5 +1,5 @@
-import type { Agent, Behavior, Host, Photo } from "../model.ts";
-import { tr } from "../locale.ts";
+import type { Agent, Behavior, Host, Photo } from "./model.ts";
+import { tr } from "./locale.ts";
 
 type Selection =
   | { kind: "loading" }

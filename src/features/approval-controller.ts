@@ -1,8 +1,8 @@
-import { approvalKey, approvalPanel } from "../approval.ts";
-import type { Agent, Host } from "../model.ts";
-import type { FeatureContext } from "../feature.ts";
+import { approvalKey, approvalPanel } from "../ui/approval.ts";
+import type { Agent, Host } from "../core/model.ts";
+import type { FeatureContext } from "./feature.ts";
 import type { Session } from "../core/session.ts";
-import { tr } from "../locale.ts";
+import { tr } from "../core/locale.ts";
 
 type Request = Agent["pendingPermissions"][number];
 

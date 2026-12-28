@@ -1,6 +1,6 @@
 import type { Component, Terminal, TuiDomScreen } from "@moonshot-ai/pi-tui";
-import type { Agent, Host, Line } from "./model.ts";
-import type { Composer } from "./kimi.ts";
+import type { Agent, Host, Line } from "../core/model.ts";
+import type { Composer } from "../ui/kimi.ts";
 
 // Per-operation snapshot. Only apply async UI results while current() is true.
 export interface FeatureContext {

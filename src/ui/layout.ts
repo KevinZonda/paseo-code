@@ -10,11 +10,11 @@ import {
   ActivityPaneComponent,
   type TUIState,
   type Composer,
-} from "../kimi.ts";
+} from "./kimi.ts";
 import type { Session } from "../core/session.ts";
-import type { Transcript } from "../transcript.ts";
-import { row, sidebar, mint, flat } from "../view.ts";
-import { tr } from "../locale.ts";
+import type { Transcript } from "./transcript.ts";
+import { row, sidebar, mint, flat } from "./view.ts";
+import { tr } from "../core/locale.ts";
 
 export class Layout {
   private side: Component;

@@ -4,12 +4,12 @@ import {
   UndoSelectorComponent,
   type UndoChoice,
 } from "#/tui/components/dialogs/undo-selector";
-import { ChoicePickerComponent } from "./kimi.ts";
+import { ChoicePickerComponent } from "../ui/kimi.ts";
 import type { FeatureContext } from "./feature.ts";
-import type { Agent, Line } from "./model.ts";
+import type { Agent, Line } from "../core/model.ts";
 
-import { flat, safe } from "./view.ts";
-import { tr } from "./locale.ts";
+import { flat, safe } from "../ui/view.ts";
+import { tr } from "../core/locale.ts";
 
 export function markdown(agent: Agent, rows: Line[]) {
   const lines = [

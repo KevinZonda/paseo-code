@@ -1,7 +1,7 @@
 // No prompts, writes, clipboard reads, or approvals. Only print counts.
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
-import { PaseoHost } from "../src/paseo.ts";
+import { PaseoHost } from "../src/paseo/client.ts";
 import { setTimeout as wait } from "node:timers/promises";
 import assert from "node:assert/strict";
 

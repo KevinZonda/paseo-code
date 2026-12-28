@@ -1,9 +1,9 @@
-import { commandHelp } from "./core/commands.ts";
+import { commandHelp } from "../core/commands.ts";
 import { currentTheme } from "./kimi.ts";
-import { tr } from "./locale.ts";
+import { tr } from "../core/locale.ts";
 import { stripVTControlCharacters } from "node:util";
 import { truncateToWidth, type Component } from "@moonshot-ai/pi-tui";
-import type { Agent, Line } from "./model.ts";
+import type { Agent, Line } from "../core/model.ts";
 export const mint = (s: string) => currentTheme.fg("success", s),
   muted = (s: string) => currentTheme.fg("textDim", s),
   gold = (s: string) => currentTheme.fg("warning", s),

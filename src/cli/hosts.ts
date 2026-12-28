@@ -3,8 +3,8 @@ import { parseArgs } from "node:util";
 import { text } from "node:stream/consumers";
 import { parseHostTarget } from "@getpaseo/client/node";
 import { z } from "zod";
-import { getDataDir } from "./adapters/environment.ts";
-import { load, save } from "./storage.ts";
+import { getDataDir } from "../adapters/environment.ts";
+import { load, save } from "../core/storage.ts";
 
 const envKey = z.string().regex(/^[a-zA-Z_][a-zA-Z0-9_]*$/);
 const alias = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,62}$/);

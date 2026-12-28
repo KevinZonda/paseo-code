@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as flush } from "node:timers/promises";
 import type { Component } from "@moonshot-ai/pi-tui";
-import type { Agent } from "../src/model.ts";
-import type { FeatureContext } from "../src/feature.ts";
-import { setLocale } from "../src/kimi.ts";
-import { tasks } from "../src/tasks.ts";
-import { safe } from "../src/view.ts";
+import type { Agent } from "../src/core/model.ts";
+import type { FeatureContext } from "../src/features/feature.ts";
+import { setLocale } from "../src/ui/kimi.ts";
+import { tasks } from "../src/features/tasks.ts";
+import { safe } from "../src/ui/view.ts";
 
 function fixture(handles?: object, daemon?: object) {
   setLocale("en");

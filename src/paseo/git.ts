@@ -1,6 +1,6 @@
 import type { PaseoApi } from "@getpaseo/client";
-import type { HostOperations } from "../transport.ts";
-import { tr } from "../locale.ts";
+import type { HostOperations } from "./transport.ts";
+import { tr } from "../core/locale.ts";
 
 export function gitService(sdk: PaseoApi, daemon: HostOperations) {
   const worktrees = (cwd: string) => daemon.listCheckoutWorktrees(cwd);

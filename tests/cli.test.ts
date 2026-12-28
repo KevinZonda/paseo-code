@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
-import { parseCli, readPrompt, runPrompt } from "../src/cli.ts";
-import type { Agent } from "../src/model.ts";
+import { parseCli, readPrompt, runPrompt } from "../src/cli/args.ts";
+import type { Agent } from "../src/core/model.ts";
 import pkg from "../package.json" with { type: "json" };
 
 function agent(id: string, cwd: string, day: number): Agent {

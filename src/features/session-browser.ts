@@ -1,10 +1,10 @@
 import type { Session } from "../core/session.ts";
-import type { FeatureContext } from "../feature.ts";
-import type { Host } from "../model.ts";
+import type { FeatureContext } from "./feature.ts";
+import type { Host } from "../core/model.ts";
 import { directory } from "../core/selection.ts";
-import { tr } from "../locale.ts";
-import { SessionPickerComponent } from "../kimi.ts";
-import { flat, name } from "../view.ts";
+import { tr } from "../core/locale.ts";
+import { SessionPickerComponent } from "../ui/kimi.ts";
+import { flat, name } from "../ui/view.ts";
 
 export class SessionBrowser {
   private pinned = new Set<string>();

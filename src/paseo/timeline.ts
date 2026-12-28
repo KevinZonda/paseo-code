@@ -1,6 +1,6 @@
 import type { PaseoClient } from "@getpaseo/client";
-import type { Line } from "../model.ts";
-import { tr } from "../locale.ts";
+import type { Line } from "../core/model.ts";
+import { tr } from "../core/locale.ts";
 
 type Timeline = ReturnType<PaseoClient["agents"]["ref"]>["timeline"];
 type Page = Awaited<ReturnType<Timeline["refetch"]>>;

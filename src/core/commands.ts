@@ -1,4 +1,4 @@
-import { tr } from "../locale.ts";
+import { tr } from "./locale.ts";
 
 interface Spec {
   zh: string;
@@ -134,8 +134,8 @@ export function commandHelp() {
     .map(({ name, description, aliases }) => {
       const { usage }: Spec = definitions[name];
       const label = "/" + name + (usage ? " " + usage : "");
-      const alias = aliases ? " (\x60/" + aliases[0] + "\x60)" : "";
-      return "- \x60" + label + "\x60" + alias + " · " + description;
+      const alias = aliases ? " (`/" + aliases[0] + "`)" : "";
+      return "- `" + label + "`" + alias + " · " + description;
     })
     .join("\n");
 }

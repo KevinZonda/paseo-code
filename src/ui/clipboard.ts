@@ -1,7 +1,7 @@
-import { tr } from "./locale.ts";
+import { tr } from "../core/locale.ts";
 import { copyTextToClipboard } from "#/utils/clipboard/clipboard-text";
 import { readClipboardMedia } from "#/utils/clipboard/clipboard-image";
-import type { Photo } from "./model.ts";
+import type { Photo } from "../core/model.ts";
 
 export const clipboard = {
   async copy(text: string) {

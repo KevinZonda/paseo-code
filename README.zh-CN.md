@@ -205,7 +205,11 @@ npm start -- --demo
 npm link
 ```
 
-[Paseo 适配层](src/paseo.ts) 通过 SDK 管理会话、时间线更新、队列和审批。终端界面、输入框、主题和剪贴板来自 [Kimi Code](https://github.com/MoonshotAI/kimi-code/tree/b506685ad271c87f06a9d42edb4d901675ee0e8b)。使用本项目无需 Kimi 账号。
+终端界面、输入框、主题和剪贴板来自 [Kimi Code](https://github.com/MoonshotAI/kimi-code/tree/b506685ad271c87f06a9d42edb4d901675ee0e8b)。使用本项目无需 Kimi 账号。
+
+- [App](src/app.ts) 负责启动、导航和退出。[核心模块](src/core/) 管理会话状态、目标选择、草稿和订阅生命周期。
+- [Paseo 适配层](src/paseo/) 集中处理 SDK 调用和主机操作。[命令行模块](src/cli/) 处理参数、主机配置和流式输出。
+- [界面层](src/ui/) 连接 Kimi 组件和[功能模块](src/features/)。添加本地命令时，更新[命令注册表](src/core/commands.ts)及对应的[处理函数](src/features/commands.ts)。补全和帮助使用同一份注册表。
 
 | 命令 | 用途 |
 | --- | --- |

@@ -16,30 +16,30 @@ import {
   type Terminal,
 } from "@moonshot-ai/pi-tui";
 import { findSession, type Launch } from "./core/selection.ts";
-import { clipboard } from "./clipboard.ts";
+import { clipboard } from "./ui/clipboard.ts";
 import {
   errorText,
   lastReply,
   lastCode,
   type Host,
   type Line,
-} from "./model.ts";
-import { flat, help, name } from "./view.ts";
+} from "./core/model.ts";
+import { flat, help, name } from "./ui/view.ts";
 
-import { requestText } from "./approval.ts";
-import { type FeatureContext } from "./feature.ts";
-import { tr } from "./locale.ts";
-import { notifyChanges } from "./notifications.ts";
-import { models } from "./models.ts";
-import { editDraft, shell } from "./shell-actions.ts";
-import { createWorktree } from "./worktree.ts";
+import { requestText } from "./ui/approval.ts";
+import { type FeatureContext } from "./features/feature.ts";
+import { tr } from "./core/locale.ts";
+import { notifyChanges } from "./ui/notifications.ts";
+import { models } from "./features/models.ts";
+import { editDraft, shell } from "./features/shell-actions.ts";
+import { createWorktree } from "./features/worktree.ts";
 import {
   setMarkdownAltScreenActive,
   setMarkdownRenderRequester,
 } from "#/tui/utils/markdown-options";
-import { Transcript } from "./transcript.ts";
-import { createShell, syncSession } from "./shell.ts";
-import { configureEditor } from "./editor.ts";
+import { Transcript } from "./ui/transcript.ts";
+import { createShell, syncSession } from "./ui/shell.ts";
+import { configureEditor } from "./ui/editor.ts";
 import {
   type Composer,
   type TUIState,
@@ -47,14 +47,14 @@ import {
   currentTheme,
   installTerminalThemeTracking,
   getBuiltInPalette,
-} from "./kimi.ts";
+} from "./ui/kimi.ts";
 import {
   readSettings,
   preferenceMenu,
   paletteFor,
   saveSettings,
   type Preferences,
-} from "./preferences.ts";
+} from "./ui/preferences.ts";
 
 const blank: Line[] = [];
 const waiting = (text: string): Line[] => [{ role: "note", text }];

@@ -1,5 +1,5 @@
 import type { PaseoApi } from "@getpaseo/client";
-import type { HostOperations } from "../transport.ts";
+import type { HostOperations } from "./transport.ts";
 import { providerService } from "./providers.ts";
 import { agentService } from "./agents.ts";
 import { gitService } from "./git.ts";

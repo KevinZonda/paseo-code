@@ -4,11 +4,11 @@ import {
   fitViewerLine,
   scrollFooterItems,
 } from "#/tui/components/dialogs/framed-scroll-viewer";
-import { tr } from "./locale.ts";
-import type { Host, Line } from "./model.ts";
-import { menu } from "./menu.ts";
+import { tr } from "../core/locale.ts";
+import type { Host, Line } from "../core/model.ts";
+import { menu } from "../ui/menu.ts";
 import type { FeatureContext } from "./feature.ts";
-import { flat, safe, mint, ice, red, gold } from "./view.ts";
+import { flat, safe, mint, ice, red, gold } from "../ui/view.ts";
 
 type FileDiff = Awaited<
   ReturnType<NonNullable<Host["services"]>["git"]["diff"]>

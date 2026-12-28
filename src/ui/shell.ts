@@ -1,4 +1,4 @@
-import pkg from "../package.json" with { type: "json" };
+import pkg from "../../package.json" with { type: "json" };
 import {
   ProcessTerminal,
   TuiDomScreen,
@@ -13,7 +13,7 @@ import {
   type TUIState,
 } from "./kimi.ts";
 import type { AppState } from "#/tui/types";
-import type { Agent } from "./model.ts";
+import type { Agent } from "../core/model.ts";
 import { flat, name } from "./view.ts";
 import type { Preferences } from "./preferences.ts";
 

@@ -4,16 +4,16 @@ import {
   target,
   workingDirectory,
   type HostRoute,
-} from "./hosts.ts";
+} from "./cli/hosts.ts";
 import pkg from "../package.json" with { type: "json" };
-import { help, parseCli, readPrompt, runPrompt } from "./cli.ts";
+import { help, parseCli, readPrompt, runPrompt } from "./cli/args.ts";
 import { ProcessTerminal } from "@moonshot-ai/pi-tui";
-import { isEditingDraft } from "./shell-actions.ts";
+import { isEditingDraft } from "./features/shell-actions.ts";
 import { App } from "./app.ts";
-import { DemoHost, demoCwd } from "./demo.ts";
-import { PaseoHost } from "./paseo.ts";
-import { errorText, type Agent } from "./model.ts";
-import { flat, safe } from "./view.ts";
+import { DemoHost, demoCwd } from "./paseo/demo.ts";
+import { PaseoHost } from "./paseo/client.ts";
+import { errorText, type Agent } from "./core/model.ts";
+import { flat, safe } from "./ui/view.ts";
 
 async function main() {
   if (process.argv[2] === "host")

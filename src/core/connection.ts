@@ -1,4 +1,4 @@
-import type { Host, Line } from "../model.ts";
+import type { Host, Line } from "./model.ts";
 
 // Scope timeline and queue callbacks to a single selection, even if the same
 // session is reopened before an old subscription finishes shutting down.

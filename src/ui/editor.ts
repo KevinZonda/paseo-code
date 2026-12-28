@@ -8,11 +8,11 @@ import {
 } from "#/tui/components/editor/file-mention-provider";
 import type { Composer } from "./kimi.ts";
 import type { PromptHandover } from "#/tui/components/editor/prompt-input";
-import type { Agent, Host } from "./model.ts";
-import { tr } from "./locale.ts";
+import type { Agent, Host } from "../core/model.ts";
+import { tr } from "../core/locale.ts";
 import { flat } from "./view.ts";
 
-import { localCommands } from "./core/commands.ts";
+import { localCommands } from "../core/commands.ts";
 
 // Kimi serializes completion requests. Release that queue immediately when
 // typing or switching sessions, even if an older Paseo RPC hasn't returned.

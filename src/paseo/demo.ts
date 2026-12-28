@@ -1,4 +1,4 @@
-import type { Agent, Host, Line, Listener, Photo, Behavior } from "./model.ts";
+import type { Agent, Host, Line, Listener, Photo, Behavior } from "../core/model.ts";
 
 export const demoCwd = "~/BetterPaseo/PaseoTUI";
 

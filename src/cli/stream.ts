@@ -2,7 +2,7 @@ import type {
   PaseoAgentTimelineEvent,
   PaseoAgentTimelineHandle,
 } from "@getpaseo/client";
-import type { Tool } from "./model.ts";
+import type { Tool } from "../core/model.ts";
 
 interface ToolCall {
   type: "function";

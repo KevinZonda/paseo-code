@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { WorktreeFormComponent } from "#/tui/components/dialogs/worktree-form";
 import type { FeatureContext } from "./feature.ts";
-import { ChoicePickerComponent } from "./kimi.ts";
-import { tr } from "./locale.ts";
-import { errorText, type Host } from "./model.ts";
-import { flat } from "./view.ts";
+import { ChoicePickerComponent } from "../ui/kimi.ts";
+import { tr } from "../core/locale.ts";
+import { errorText, type Host } from "../core/model.ts";
+import { flat } from "../ui/view.ts";
 
 type WorktreeHost = Partial<Pick<Host, "services" | "state">>;
 type Checkout = Pick<

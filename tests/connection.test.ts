@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { watchSession } from "../src/core/connection.ts";
-import type { Line } from "../src/model.ts";
+import type { Line } from "../src/core/model.ts";
 test("unsubscribing revokes stale timeline and queue callbacks even for the same ID", () => {
   let timeline!: (v: Line[]) => void;
   let queue!: (v: string[]) => void;

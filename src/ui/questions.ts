@@ -4,8 +4,8 @@ import { z } from "zod";
 import { QuestionDialogComponent } from "#/tui/components/dialogs/question-dialog";
 import { ApiKeyInputDialogComponent } from "#/tui/components/dialogs/api-key-input-dialog";
 import type { QuestionPanelItem } from "#/tui/reverse-rpc/types";
-import type { Agent } from "./model.ts";
-import { tr } from "./locale.ts";
+import type { Agent } from "../core/model.ts";
+import { tr } from "../core/locale.ts";
 import { flat, safe } from "./view.ts";
 
 type Request = Agent["pendingPermissions"][number];

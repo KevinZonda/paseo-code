@@ -4,14 +4,14 @@ import { existsSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
 import { test } from "node:test";
 import type { Component } from "@moonshot-ai/pi-tui";
-import type { FeatureContext } from "../src/feature.ts";
+import type { FeatureContext } from "../src/features/feature.ts";
 import {
   editDraft,
   editorArgs,
   isEditingDraft,
   shell,
-} from "../src/shell-actions.ts";
-import { safe } from "../src/view.ts";
+} from "../src/features/shell-actions.ts";
+import { safe } from "../src/ui/view.ts";
 
 function fixture(cwd = "/srv/project") {
   let panel: (Component & { dispose(): Promise<void> }) | undefined;

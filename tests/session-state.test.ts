@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Session } from "../src/core/session.ts";
-import type { Agent } from "../src/model.ts";
+import type { Agent } from "../src/core/model.ts";
 
 function agent(id: string): Agent {
   return {

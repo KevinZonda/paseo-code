@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { z } from "zod";
-import { getDataDir } from "./adapters/environment.ts";
+import { getDataDir } from "../adapters/environment.ts";
 
 export function load<T>(path: string, schema: z.ZodType<T>, fallback: T): T {
   try {

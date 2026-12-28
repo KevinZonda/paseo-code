@@ -1,5 +1,5 @@
 import { matchesKey, type TuiDomScreen } from "@moonshot-ai/pi-tui";
-import type { Composer, TUIState } from "../kimi.ts";
+import type { Composer, TUIState } from "./kimi.ts";
 
 // Modal input, completion and search retain their own key bindings.
 export function shortcut(

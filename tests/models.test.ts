@@ -2,9 +2,9 @@ import { remote } from "./remote.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Component } from "@moonshot-ai/pi-tui";
-import type { FeatureContext } from "../src/feature.ts";
-import type { Agent, Host } from "../src/model.ts";
-import { models } from "../src/models.ts";
+import type { FeatureContext } from "../src/features/feature.ts";
+import type { Agent, Host } from "../src/core/model.ts";
+import { models } from "../src/features/models.ts";
 
 function fixture() {
   const agent: Agent = {

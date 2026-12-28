@@ -1,4 +1,4 @@
-import { tr } from "./locale.ts";
+import { tr } from "../core/locale.ts";
 import { isDeepStrictEqual } from "node:util";
 import { Text, type Component, type TuiDomScreen } from "@moonshot-ai/pi-tui";
 import {
@@ -16,7 +16,7 @@ import {
   WelcomeComponent,
   type TUIState,
 } from "./kimi.ts";
-import type { Line, Tool } from "./model.ts";
+import type { Line, Tool } from "../core/model.ts";
 import { red, gold, safe } from "./view.ts";
 
 function stringify(value: unknown) {

@@ -1,14 +1,14 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { createHostClient, type DaemonTransport } from "@getpaseo/client/node";
-import { pinServerIdentity } from "../src/transport.ts";
+import { pinServerIdentity } from "../src/paseo/transport.ts";
 
 // Exercise the real SDK's ordering between the handshake and queued requests.
 test("reconnect accepts the same daemon but never replays a queued request to another daemon", async () => {
   const frames: string[] = [];
   let opened = () => {};
   let disconnected = () => {};
-  let hello = (serverId: string) => {};
+  let hello!: (serverId: string) => void;
   let rejected = false;
   const client = createHostClient("localhost:6767", {
     clientId: "test-ptui",

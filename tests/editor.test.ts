@@ -1,11 +1,11 @@
 import { remote } from "./remote.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { SessionCompletions } from "../src/editor.ts";
-import { DemoHost } from "../src/demo.ts";
-import type { Agent, Host } from "../src/model.ts";
+import { SessionCompletions } from "../src/ui/editor.ts";
+import { DemoHost } from "../src/paseo/demo.ts";
+import type { Agent, Host } from "../src/core/model.ts";
 import type { PaseoAgentCommandsResult } from "@getpaseo/client";
-import type { HostOperations } from "../src/transport.ts";
+import type { HostOperations } from "../src/paseo/transport.ts";
 
 const agent: Agent = {
   id: "remote",

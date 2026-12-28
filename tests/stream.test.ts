@@ -4,7 +4,7 @@ import type {
   PaseoAgentTimelineEvent,
   PaseoAgentTimelineHandle,
 } from "@getpaseo/client";
-import { streamPrompt, type StreamEvent } from "../src/stream.ts";
+import { streamPrompt, type StreamEvent } from "../src/cli/stream.ts";
 
 function fixture() {
   const ready = Promise.withResolvers<void>();

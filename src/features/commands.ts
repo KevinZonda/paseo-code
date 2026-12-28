@@ -1,12 +1,12 @@
-import type { FeatureContext } from "../feature.ts";
+import type { FeatureContext } from "./feature.ts";
 import type { CommandName } from "../core/commands.ts";
-import { models } from "../models.ts";
-import { history } from "../history.ts";
-import { tasks } from "../tasks.ts";
-import { worktree } from "../worktree.ts";
-import { gitCommand } from "../git.ts";
-import { sessionsCommand, pickDirectory } from "../sessions.ts";
-import { tr } from "../locale.ts";
+import { models } from "./models.ts";
+import { history } from "./history.ts";
+import { tasks } from "./tasks.ts";
+import { worktree } from "./worktree.ts";
+import { gitCommand } from "./git.ts";
+import { sessionsCommand, pickDirectory } from "./sessions.ts";
+import { tr } from "../core/locale.ts";
 
 type Feature = (ctx: FeatureContext, cmd: string, arg: string) => Promise<void>;
 const features = {

@@ -1,12 +1,12 @@
-import { findSession, type Launch } from "./core/selection.ts";
+import { findSession, type Launch } from "../core/selection.ts";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { text } from "node:stream/consumers";
 import { parseArgs } from "node:util";
-import type { Agent, Host } from "./model.ts";
+import type { Agent, Host } from "../core/model.ts";
 import { streamPrompt, type StreamEvent } from "./stream.ts";
-import { createWorktree, validateWorktree } from "./worktree.ts";
+import { createWorktree, validateWorktree } from "../features/worktree.ts";
 
 export const help = `Usage: ptui [directory] [options]    (also: paseo-tui)
 

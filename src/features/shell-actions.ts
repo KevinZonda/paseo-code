@@ -11,9 +11,9 @@ import {
   scrollFooterItems,
 } from "#/tui/components/dialogs/framed-scroll-viewer";
 import type { FeatureContext } from "./feature.ts";
-import { tr } from "./locale.ts";
-import { errorText } from "./model.ts";
-import { flat, gold, ice, mint, red, safe } from "./view.ts";
+import { tr } from "../core/locale.ts";
+import { errorText } from "../core/model.ts";
+import { flat, gold, ice, mint, red, safe } from "../ui/view.ts";
 
 let editing = false;
 export function isEditingDraft() {

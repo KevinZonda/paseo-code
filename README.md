@@ -205,7 +205,11 @@ npm start -- --demo
 npm link
 ```
 
-The [Paseo adapter](src/paseo.ts) uses the SDK to handle sessions, timeline updates, queues, and approvals. [Kimi Code](https://github.com/MoonshotAI/kimi-code/tree/b506685ad271c87f06a9d42edb4d901675ee0e8b) supplies the terminal UI, editor, themes, and clipboard support. No Kimi account is required.
+[Kimi Code](https://github.com/MoonshotAI/kimi-code/tree/b506685ad271c87f06a9d42edb4d901675ee0e8b) supplies the terminal UI, editor, themes, and clipboard support. No Kimi account is required.
+
+- [App](src/app.ts) coordinates startup, navigation and shutdown. [Core](src/core/) owns session transitions, target selection, drafts and subscription lifetimes.
+- [Paseo](src/paseo/) handles the SDK and host operations. [CLI](src/cli/) handles arguments, saved hosts and streaming output.
+- [UI](src/ui/) connects Kimi components to [features](src/features/). To add a local command, update the [command registry](src/core/commands.ts) and its [handler](src/features/commands.ts). Completion and help use the same registry.
 
 | Command | Purpose |
 | --- | --- |

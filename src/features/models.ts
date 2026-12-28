@@ -4,10 +4,10 @@ import type {
 } from "@getpaseo/client";
 import { ModelSelectorComponent } from "#/tui/components/dialogs/model-selector";
 import type { FeatureContext } from "./feature.ts";
-import { ChoicePickerComponent } from "./kimi.ts";
-import { tr } from "./locale.ts";
-import type { Agent } from "./model.ts";
-import { flat } from "./view.ts";
+import { ChoicePickerComponent } from "../ui/kimi.ts";
+import { tr } from "../core/locale.ts";
+import type { Agent } from "../core/model.ts";
+import { flat } from "../ui/view.ts";
 
 type Model = NonNullable<PaseoProviderModelsResult["models"]>[number];
 type Mode = NonNullable<PaseoProviderModesResult["modes"]>[number];

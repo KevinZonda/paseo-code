@@ -1,8 +1,8 @@
 import { getImageDimensions } from "@moonshot-ai/pi-tui";
 import { directory } from "./selection.ts";
-import { Prompt } from "../editor.ts";
-import type { Composer, TUIState } from "../kimi.ts";
-import type { Host, Photo } from "../model.ts";
+import { Prompt } from "../ui/editor.ts";
+import type { Composer, TUIState } from "../ui/kimi.ts";
+import type { Host, Photo } from "./model.ts";
 
 export interface Draft {
   editor: Prompt;

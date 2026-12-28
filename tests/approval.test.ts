@@ -4,9 +4,9 @@ import { frame } from "./render.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import type { PaseoAgentPermissionResponse } from "@getpaseo/client";
 import { App } from "../src/app.ts";
-import { DemoHost } from "../src/demo.ts";
-import { approvalKey, approvalPanel } from "../src/approval.ts";
-import type { Agent } from "../src/model.ts";
+import { DemoHost } from "../src/paseo/demo.ts";
+import { approvalKey, approvalPanel } from "../src/ui/approval.ts";
+import type { Agent } from "../src/core/model.ts";
 
 type Request = Agent["pendingPermissions"][number];
 const request: Request = {

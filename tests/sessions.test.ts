@@ -6,14 +6,14 @@ import { tmpdir } from "node:os";
 import { frame } from "./render.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
-import { DemoHost } from "../src/demo.ts";
-import { SessionStore } from "../src/storage.ts";
-import { parseCli } from "../src/cli.ts";
-import { hostCommand, target, local, workingDirectory } from "../src/hosts.ts";
+import { DemoHost } from "../src/paseo/demo.ts";
+import { SessionStore } from "../src/core/storage.ts";
+import { parseCli } from "../src/cli/args.ts";
+import { hostCommand, target, local, workingDirectory } from "../src/cli/hosts.ts";
 import { parseHostTarget } from "@getpaseo/client/node";
 import { ownReply } from "../src/paseo/timeline.ts";
-import type { Listener, Line } from "../src/model.ts";
-import { changedPaths, diffLines } from "../src/git.ts";
+import type { Listener, Line } from "../src/core/model.ts";
+import { changedPaths, diffLines } from "../src/features/git.ts";
 
 const root = mkdtempSync(join(tmpdir(), "paseo-flow-"));
 beforeEach(() => {

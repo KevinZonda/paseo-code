@@ -3,25 +3,25 @@ import assert from "node:assert/strict";
 import { frame } from "./render.ts";
 import { setImmediate as flush } from "node:timers/promises";
 import { TuiDomScreen } from "@moonshot-ai/pi-tui";
-import { Composer } from "../src/kimi.ts";
+import { Composer } from "../src/ui/kimi.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
-import { DemoHost } from "../src/demo.ts";
+import { DemoHost } from "../src/paseo/demo.ts";
 import {
   lastCode,
   lastReply,
   type Photo,
   type Behavior,
-} from "../src/model.ts";
-import { safe } from "../src/view.ts";
+} from "../src/core/model.ts";
+import { safe } from "../src/ui/view.ts";
 
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach } from "node:test";
-import { readSettings } from "../src/preferences.ts";
-import { currentTheme, getBuiltInPalette } from "../src/kimi.ts";
-import { toolCard } from "../src/transcript.ts";
+import { readSettings } from "../src/ui/preferences.ts";
+import { currentTheme, getBuiltInPalette } from "../src/ui/kimi.ts";
+import { toolCard } from "../src/ui/transcript.ts";
 const home = mkdtempSync(join(tmpdir(), "paseo-ui-"));
 beforeEach(() => {
   process.env.PASEO_TUI_HOME = mkdtempSync(join(home, "run-"));

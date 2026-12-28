@@ -5,13 +5,13 @@ import {
   type PaseoAgentListResult,
 } from "@getpaseo/client";
 import { openHost, pinServerIdentity } from "./transport.ts";
-import { SessionStore } from "./storage.ts";
+import { SessionStore } from "../core/storage.ts";
 import { randomUUID } from "node:crypto";
-import type { Agent, Behavior, Host, Line, Listener, Photo } from "./model.ts";
-import { tr } from "./locale.ts";
+import type { Agent, Behavior, Host, Line, Listener, Photo } from "../core/model.ts";
+import { tr } from "../core/locale.ts";
 
-import { watchTimeline, ownReply } from "./paseo/timeline.ts";
-import { createServices, type Services } from "./paseo/services.ts";
+import { watchTimeline, ownReply } from "./timeline.ts";
+import { createServices, type Services } from "./services.ts";
 export class PaseoHost implements Host {
   readonly daemon: ReturnType<typeof openHost>;
   store?: SessionStore;

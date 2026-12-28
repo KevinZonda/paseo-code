@@ -1,7 +1,7 @@
-import { menu } from "../menu.ts";
-import { savedHosts, target, defaultURL, type HostRoute } from "../hosts.ts";
-import { tr } from "../locale.ts";
-import type { FeatureContext } from "../feature.ts";
+import { menu } from "../ui/menu.ts";
+import { savedHosts, target, defaultURL, type HostRoute } from "../cli/hosts.ts";
+import { tr } from "../core/locale.ts";
+import type { FeatureContext } from "./feature.ts";
 import type { Drafts } from "../core/drafts.ts";
 
 export type SwitchHost = (

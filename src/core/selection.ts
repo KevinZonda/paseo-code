@@ -1,5 +1,5 @@
 import { posix, win32 } from "node:path";
-import type { Agent } from "../model.ts";
+import type { Agent } from "./model.ts";
 
 export interface Launch {
   cwd: string;

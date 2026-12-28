@@ -6,8 +6,8 @@ import {
   formatNotification,
 } from "#/tui/utils/terminal-notification";
 import type { TUIState } from "./kimi.ts";
-import { tr } from "./locale.ts";
-import type { Agent } from "./model.ts";
+import { tr } from "../core/locale.ts";
+import type { Agent } from "../core/model.ts";
 import { name } from "./view.ts";
 
 // No prompt, tool arguments, or response text goes to the notification center.

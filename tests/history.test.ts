@@ -7,14 +7,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import type { Component } from "@moonshot-ai/pi-tui";
-import { DemoHost } from "../src/demo.ts";
-import type { FeatureContext } from "../src/feature.ts";
-import { history, undoChoices } from "../src/history.ts";
-import type { Agent, Line } from "../src/model.ts";
+import { DemoHost } from "../src/paseo/demo.ts";
+import type { FeatureContext } from "../src/features/feature.ts";
+import { history, undoChoices } from "../src/features/history.ts";
+import type { Agent, Line } from "../src/core/model.ts";
 import { readHistory, watchTimeline } from "../src/paseo/timeline.ts";
-import { createShell } from "../src/shell.ts";
-import { Transcript } from "../src/transcript.ts";
-import { readSettings } from "../src/preferences.ts";
+import { createShell } from "../src/ui/shell.ts";
+import { Transcript } from "../src/ui/transcript.ts";
+import { readSettings } from "../src/ui/preferences.ts";
 
 type Timeline = Parameters<typeof watchTimeline>[0];
 function fixture() {
