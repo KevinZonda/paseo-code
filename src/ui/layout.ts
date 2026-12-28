@@ -72,7 +72,7 @@ export class Layout {
       { basis: 0, grow: 1, shrink: 1, minSize: 1 },
     );
     root.addChild(dock, { basis: "auto", grow: 0, shrink: 1, minSize: 1 });
-    this.ui.requestRender(true);
+    this.ui.requestRender();
   }
 
   refreshDock(queue: string[], approval: boolean, focus: Component | Composer) {

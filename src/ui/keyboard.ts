@@ -1,4 +1,9 @@
-import { matchesKey, type TuiDomScreen } from "@moonshot-ai/pi-tui";
+import {
+  isKeyRelease,
+  isKeyRepeat,
+  matchesKey,
+  type TuiDomScreen,
+} from "@moonshot-ai/pi-tui";
 import type { Composer, TUIState } from "./kimi.ts";
 
 // Modal input, completion and search retain their own key bindings.
@@ -26,7 +31,9 @@ export function shortcut(
   if (matchesKey(data, "f1")) return help ? "closeHelp" : "help";
   if (matchesKey(data, "f3")) return "resume";
   if (matchesKey(data, "f2")) return "settings";
-  if (matchesKey(data, "ctrl+b")) return "sidebar";
+  // Input listeners run before pi-tui filters Kitty key releases.
+  if (matchesKey(data, "ctrl+b"))
+    return isKeyRelease(data) || isKeyRepeat(data) ? "consume" : "sidebar";
   if (matchesKey(data, "tab")) return "next";
   if (matchesKey(data, "shift+tab")) return "previous";
   if (matchesKey(data, "ctrl+p")) return "pending";

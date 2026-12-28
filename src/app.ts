@@ -300,13 +300,19 @@ export class App {
     this.saving = true;
     try {
       const next = { ...this.settings, ...patch };
-      const palette = await paletteFor(next.theme, this.detected);
+      const sidebarOnly =
+        patch?.sidebar !== undefined && Object.keys(patch).length === 1;
+      const palette = sidebarOnly
+        ? null
+        : await paletteFor(next.theme, this.detected);
       if (this.stopped) return;
       if (patch) saveSettings(next);
-      const changed = this.settings.sidebar !== next.sidebar;
+      const sidebarChanged = this.settings.sidebar !== next.sidebar;
       const relocalize = next.language !== this.settings.language;
       this.settings = next;
-      if (changed) this.layout.setSidebar(this.settings.sidebar);
+      if (sidebarChanged) this.layout.setSidebar(next.sidebar);
+      // The layout already requested a frame. Keep the previous frame for diffing.
+      if (palette === null) return;
       syncSession(this.state, this.active, next);
       currentTheme.setPalette(
         next.theme === "auto" ? getBuiltInPalette(this.detected) : palette,

@@ -97,6 +97,49 @@ test("responsive layout, help and terminal restoration", async () => {
   await term.flush();
   assert.equal(term.isAlternateScreen(), false);
 });
+test("Ctrl+B opens and closes the sidebar without clearing the screen", async () => {
+  const { app, key, paste, view } = await fixture();
+  try {
+    paste("未发送的草稿");
+    await view(/未发送的草稿/);
+    const redraws = app.ui.fullRedraws;
+    key("\x02");
+    const open = await view();
+    assert.match(open, /离线草稿/);
+    assert.match(open, /未发送的草稿/);
+    assert.equal(app.ui.fullRedraws, redraws);
+    key("\x02");
+    const closed = await view();
+    assert.doesNotMatch(closed, /离线草稿/);
+    assert.match(closed, /未发送的草稿/);
+    assert.equal(app.ui.fullRedraws, redraws);
+  } finally {
+    await app.stop();
+  }
+});
+test("Kitty Ctrl+B toggles once per press and stays open across updates", async () => {
+  const { app, key, view, host } = await fixture();
+  try {
+    await view();
+    key("\x1b[98;5:1u");
+    assert.match(await view(), /离线草稿/);
+    key("\x1b[98;5:3u");
+    assert.match(await view(), /离线草稿/);
+    await host.send("1", "刷新会话", [], "queue");
+    assert.match(await view(/刷新会话/), /离线草稿/);
+    assert.equal(readSettings().sidebar, true);
+
+    key("\x1b[98;5:1u");
+    assert.doesNotMatch(await view(), /离线草稿/);
+    key("\x1b[98;5:2u");
+    assert.doesNotMatch(await view(), /离线草稿/);
+    key("\x1b[98;5:3u");
+    assert.doesNotMatch(await view(), /离线草稿/);
+    assert.equal(readSettings().sidebar, false);
+  } finally {
+    await app.stop();
+  }
+});
 test("large CJK paste stays in its own draft, expands once and sends to the right agent", async () => {
   const { app, key, paste, host } = await fixture();
   try {
