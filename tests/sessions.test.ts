@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { setTimeout as wait } from "node:timers/promises";
+import { frame } from "./render.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
 import { DemoHost } from "../src/demo.ts";
@@ -48,10 +48,7 @@ async function fixture(
   );
   const key = (s: string) => term.sendInput(s);
   const paste = (s: string) => key("\x1b[200~" + s + "\x1b[201~");
-  const view = async () => {
-    await wait(85);
-    return (await term.flushAndGetViewport()).join("\n");
-  };
+  const view = (expected?: RegExp) => frame(app.ui, term, expected);
   const submit = async (s: string) => {
     paste(s);
     key("\r");

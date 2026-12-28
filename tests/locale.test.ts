@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, beforeEach, test } from "node:test";
-import { setTimeout as wait } from "node:timers/promises";
+import { frame } from "./render.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
 import { DemoHost } from "../src/demo.ts";
@@ -116,7 +116,7 @@ test("the running TUI can change languages and notification preferences", async 
   const submit = async (command: string) => {
     term.sendInput("\x1b[200~" + command + "\x1b[201~");
     term.sendInput("\r");
-    await wait(100);
+    await frame(app.ui, term);
   };
   try {
     await app.start();
@@ -127,7 +127,7 @@ test("the running TUI can change languages and notification preferences", async 
       /Welcome to Paseo/,
     );
     term.sendInput("\x1bOQ");
-    await wait(100);
+    await frame(app.ui, term);
     assert.match((await term.flushAndGetViewport()).join("\n"), /Settings/);
     term.sendInput("\x1b");
     await submit("/notifications on");

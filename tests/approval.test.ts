@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setTimeout as wait } from "node:timers/promises";
+import { frame } from "./render.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import type { PaseoAgentPermissionResponse } from "@getpaseo/client";
 import { App } from "../src/app.ts";
@@ -249,10 +249,7 @@ test("Ctrl+G opens a live question and ignores a stale answer", async () => {
   const term = new VirtualTerminal(102, 34, { matchVisibleWidth: true });
   const app = new App(term, new Questions(), () => {});
   const key = (input: string) => term.sendInput(input);
-  const view = async () => {
-    await wait(60);
-    return (await term.flushAndGetViewport()).join("\n");
-  };
+  const view = (expected?: RegExp) => frame(app.ui, term, expected);
   try {
     await app.start();
     key("\x07");

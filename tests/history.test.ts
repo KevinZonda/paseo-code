@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { setTimeout as wait } from "node:timers/promises";
+import { frame } from "./render.ts";
+import { setImmediate as flush } from "node:timers/promises";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -56,7 +57,8 @@ function fixture() {
   };
 }
 
-test("scroll pages deduplicate, survive live updates, and stop at the beginning", async () => {
+test("scroll pages deduplicate, survive live updates, and stop at the beginning", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   const { timeline, calls, advance } = fixture();
   let rows: Line[] = [];
   const reader = watchTimeline(
@@ -67,7 +69,7 @@ test("scroll pages deduplicate, survive live updates, and stop at the beginning"
     (e) => assert.fail(String(e)),
   );
   try {
-    await wait(10);
+    await flush();
     await Promise.all([reader.older(), reader.older()]);
     assert.deepEqual(calls, [6, 4]);
     assert.deepEqual(
@@ -75,7 +77,8 @@ test("scroll pages deduplicate, survive live updates, and stop at the beginning"
       [3, 4, 5, 6],
     );
     advance();
-    await wait(360);
+    t.mock.timers.runAll();
+    await flush();
     assert.deepEqual(
       rows.map((r) => r.seq),
       [3, 4, 5, 6, 7, 8],
@@ -150,7 +153,7 @@ test("export never overwrites files and undo requires explicit confirmation", as
     await history(ctx, "/undo", "1");
     panel?.handleInput?.("\x1b[B");
     panel?.handleInput?.("\r");
-    await wait(10);
+    await flush();
     assert.ok(!rows.some((r) => r.text === "target"));
   } finally {
     await host.close();
@@ -179,17 +182,18 @@ test("the primary transcript scroll loads older rows and keeps its reading posit
   try {
     transcript.set(rows.slice(30));
     ui.scrollToBottom();
-    await wait(80);
+    await frame(ui, term);
     await term.flush();
     assert.ok(ui.viewportTop > 0);
     ui.scrollToTop();
-    for (let i = 0; i < 50 && (!count || !ui.viewportTop); i++) await wait(20);
+    for (let i = 0; i < 50 && (!count || !ui.viewportTop); i++)
+      await frame(ui, term);
     await term.flush();
     assert.equal(count, 1);
     assert.ok(ui.viewportTop > 0);
     term.sendInput("\x06");
     term.sendInput("match");
-    await wait(65);
+    await frame(ui, term, /\/60/);
     assert.match((await term.flushAndGetViewport()).join("\n"), /\/60/);
   } finally {
     state.footer.dispose();

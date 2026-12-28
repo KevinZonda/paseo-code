@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setTimeout as wait } from "node:timers/promises";
+import { frame } from "./render.ts";
+import { setImmediate as flush } from "node:timers/promises";
 import { TuiDomScreen } from "@moonshot-ai/pi-tui";
 import { Composer } from "../src/kimi.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
@@ -64,10 +65,7 @@ async function fixture(launch?: import("../src/cli.ts").Launch) {
   await app.start();
   const key = (k: string) => term.sendInput(k);
   const paste = (s: string) => key("\x1b[200~" + s + "\x1b[201~");
-  const view = async () => {
-    await wait(55);
-    return (await term.flushAndGetViewport()).join("\n");
-  };
+  const view = (expected?: RegExp) => frame(app.ui, term, expected);
   return { app, term, host, copied, key, paste, view };
 }
 test("responsive layout, help and terminal restoration", async () => {
@@ -107,7 +105,7 @@ test("large CJK paste stays in its own draft, expands once and sends to the righ
     key("\t");
     paste("另一个会话");
     key("\r");
-    await wait(10);
+    await flush();
     key("\x1b[Z");
     key("\r");
     assert.equal(host.sent.length, 2);
@@ -123,7 +121,7 @@ test("failed send restores original text and photo and permits steer retry", asy
   const { app, key, paste, host, view } = await fixture();
   try {
     key("\x16");
-    await wait(5);
+    await flush();
     paste("/steer 请补充测试");
     host.fail = true;
     key("\r");
@@ -132,7 +130,7 @@ test("failed send restores original text and photo and permits steer retry", asy
     assert.match(screen, /请补充测试/);
     host.fail = false;
     key("\r");
-    await wait(5);
+    await flush();
     assert.deepEqual(host.sent, [
       {
         id: "1",
@@ -155,7 +153,7 @@ test("copy original code, approval confirmation and session creation", async () 
   try {
     paste("/code");
     key("\r");
-    await wait(5);
+    await flush();
     assert.equal(copied[0], "npm start -- --demo");
     key("\x10");
     key("\x07");
@@ -250,15 +248,15 @@ test("theme command loads a Kimi JSON palette and rejects unknown names", async 
       colors: { primary: "#12abcd" },
     }),
   );
-  const { app, paste, key, view, host } = await fixture();
+  const { app, term, paste, key, view, host } = await fixture();
   try {
     paste("/theme lake");
     key("\r");
-    await view();
+    await frame(app.ui, term, () => readSettings().theme === "lake");
     assert.equal(currentTheme.palette.primary.toLowerCase(), "#12abcd");
     paste("/theme ../missing");
     key("\r");
-    assert.match(await view(), /无法加载主题/);
+    assert.match(await view(/无法加载主题/), /无法加载主题/);
     assert.equal(readSettings().theme, "lake");
     assert.equal(host.sent.length, 0);
   } finally {
@@ -291,13 +289,12 @@ test("local slash suggestions and escaped !! prompts reach Paseo verbatim", asyn
   const { app, key, paste, host, view } = await fixture();
   try {
     key("/");
-    await wait(170);
-    assert.match(await view(), /settings/);
+    assert.match(await view(/settings/), /settings/);
     key("\x1b");
     key("\x7f");
     paste("!!echo 保留原文");
     key("\r");
-    await wait(10);
+    await flush();
     assert.equal(host.sent[0]?.text, "!echo 保留原文");
   } finally {
     await app.stop();
@@ -416,10 +413,7 @@ test("the queue and notifications follow the selected Paseo session", async () =
     }),
     () => {},
   );
-  const view = async () => {
-    await wait(90);
-    return (await terminal.flushAndGetViewport()).join("\n");
-  };
+  const view = (expected?: RegExp) => frame(app.ui, terminal, expected);
   try {
     await app.start();
     assert.match(await view(), /测试排队消息/);
@@ -460,21 +454,21 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
   const app = new App(term, new BusyHost(), () => {});
   try {
     await app.start();
-    await wait(120);
+    await frame(app.ui, term);
     const screen = (await term.flushAndGetViewport()).join("\n");
     assert.match(screen, /运行中/);
     assert.match(screen, /25%/);
     term.sendInput("\x06");
     await term.flush();
     term.sendInput("\x1b");
-    await wait(80);
+    await frame(app.ui, term);
     assert.match(
       (await term.flushAndGetViewport()).join("\n"),
       /运行中/,
       "Esc closes search before stopping a turn",
     );
     term.sendInput("\x1b");
-    await wait(80);
+    await frame(app.ui, term);
     const stopped = (await term.flushAndGetViewport()).join("\n");
     assert.doesNotMatch(stopped, /运行中/);
     assert.match(stopped, /已请求停止/);

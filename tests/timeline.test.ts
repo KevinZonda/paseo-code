@@ -1,11 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { setTimeout as wait } from "node:timers/promises";
+import { setImmediate as flush } from "node:timers/promises";
 import { watchTimeline } from "../src/paseo/timeline.ts";
 
 type Timeline = Parameters<typeof watchTimeline>[0];
 
-test("timeline coalesces updates, resyncs after reconnect and ignores late results after switching", async () => {
+test("timeline coalesces updates, resyncs after reconnect and ignores late results after switching", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
   let emit: (event: { event: { type: string } }) => void = () => {};
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => (release = resolve));
@@ -36,16 +37,18 @@ test("timeline coalesces updates, resyncs after reconnect and ignores late resul
     (rows) => messages.push(rows[0].text),
     (e) => errors.push(e),
   );
-  await wait(10);
+  await flush();
   for (let i = 0; i < 20; i++) emit({ event: { type: "timeline" } });
-  await wait(350);
+  t.mock.timers.runAll();
+  await flush();
   assert.deepEqual(messages, ["1", "2"]);
   emit({ event: { type: "subscription_restored" } });
-  await wait(350);
+  t.mock.timers.runAll();
+  await flush();
   assert.equal(count, 3);
   stop();
   release();
-  await wait(10);
+  await flush();
   assert.ok(closed);
   assert.deepEqual(messages, ["1", "2"]);
   assert.deepEqual(errors, []);
