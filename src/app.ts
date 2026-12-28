@@ -837,13 +837,6 @@ export class App {
       const image = await this.clipIO.image();
       if (this.stopped) return;
       this.drafts.attach(d, image);
-      if (d === this.drafts.current)
-        this.notify(
-          tr(
-            "已附加图片 · /clear-images 移除",
-            "Image attached · /clear-images to remove",
-          ),
-        );
     } catch (e) {
       this.error(e);
     } finally {

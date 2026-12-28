@@ -579,7 +579,8 @@ test("Composer represents a clipboard image inline and sends only attached image
   const { app, key, view, paste, host } = await fixture();
   try {
     key("\x16");
-    assert.match(await view(), /image #1.*1×1/);
+    const screen = await view(/image #1.*1×1/);
+    assert.doesNotMatch(screen, /已附加图片|Image attached|\/clear-images/);
     key("\t");
     key("\x1b");
     paste("无图");
@@ -1009,7 +1010,7 @@ test("Ctrl+C clears only the current draft and its attachments", async () => {
     paste("other session");
     key("\t");
     key("\x16");
-    await view(/已附加图片/);
+    await view(/image #1.*1×1/);
     paste("draft to clear");
     key("\x03");
     assert.doesNotMatch(await view(/已清空输入/), /draft to clear/);
