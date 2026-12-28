@@ -54,7 +54,6 @@ import { configureEditor } from "./ui/editor.ts";
 import {
   type Composer,
   type TUIState,
-  setEditorSlot,
   currentTheme,
   installTerminalThemeTracking,
   getBuiltInPalette,
@@ -333,9 +332,7 @@ export class App {
     this.cancelQuit();
     if (this.panel !== panel) void this.disposePanel().catch(this.error);
     this.panel = panel;
-    const view = panel ?? this.editor;
-    setEditorSlot(this.state, view);
-    this.ui.setFocus(view);
+    this.layout.setEditor(panel ?? this.editor);
     this.ui.requestRender();
   }
   private menu(section = "") {

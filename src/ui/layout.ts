@@ -6,8 +6,10 @@ import {
   type Terminal,
 } from "@moonshot-ai/pi-tui";
 import {
+  GutterContainer,
   MoonLoader,
   ActivityPaneComponent,
+  setEditorSlot,
   type TUIState,
   type Composer,
 } from "./kimi.ts";
@@ -108,6 +110,15 @@ export class Layout {
     );
     root.addChild(dock, { basis: "auto", grow: 0, shrink: 1, minSize: 1 });
     this.ui.requestRender();
+  }
+
+  setEditor(view: Component | Composer) {
+    setEditorSlot(this.state, view);
+    // Keep the gap outside the scrollable transcript and the composer's overlays.
+    const { editorContainer, editor } = this.state;
+    if (editorContainer instanceof GutterContainer)
+      editorContainer.element().style.paddingTop = view === editor ? 1 : 0;
+    this.ui.setFocus(view);
   }
 
   refreshDock(

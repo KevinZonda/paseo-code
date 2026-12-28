@@ -7,6 +7,7 @@ export { ToolCallComponent } from "#/tui/components/messages/tool-call";
 export { ThinkingComponent } from "#/tui/components/messages/thinking";
 export { CustomEditor } from "#/tui/components/editor/custom-editor";
 export { MoonLoader } from "#/tui/components/chrome/moon-loader";
+export { GutterContainer } from "#/tui/components/chrome/gutter-container";
 export { ThemeSelectorComponent } from "#/tui/components/dialogs/theme-selector";
 export { ApprovalPanelComponent } from "#/tui/components/dialogs/approval-panel";
 export { ChoicePickerComponent } from "#/tui/components/dialogs/choice-picker";

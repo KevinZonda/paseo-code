@@ -141,6 +141,28 @@ test("the connected session is subdued while pending approvals and disconnects s
     await app.stop();
   }
 });
+test("one blank row separates the composer from messages and the jump button", async () => {
+  const { app, term, key, view } = await fixture();
+  try {
+    term.resize(100, 17);
+    const checkGap = (screen: string, above: RegExp) => {
+      const lines = screen.split("\n");
+      const input = lines.findIndex((line) => line.includes("│ >"));
+      assert.match(lines[input - 1], /╭─+╮/);
+      assert.equal(lines[input - 2].trim(), "");
+      assert.match(lines[input - 3], above);
+    };
+    checkGap(await view(), /这是离线演示/);
+    app.ui.scrollToTop();
+    checkGap(await view(/回到底部/), /回到底部/);
+    key("\x02");
+    checkGap(await view(/离线草稿/), /回到底部/);
+    app.ui.scrollToBottom();
+    checkGap(await view(), /处理第二个会话的审批/);
+  } finally {
+    await app.stop();
+  }
+});
 test("Ctrl+B opens and closes the sidebar without clearing the screen", async () => {
   const { app, key, paste, view } = await fixture();
   try {
