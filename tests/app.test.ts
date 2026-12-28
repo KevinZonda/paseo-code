@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { frame } from "./render.ts";
 import { setImmediate as flush } from "node:timers/promises";
-import { TuiDomScreen } from "@moonshot-ai/pi-tui";
+import { TuiDomScreen, visibleWidth } from "@moonshot-ai/pi-tui";
 import { Composer } from "../src/ui/kimi.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
@@ -102,6 +102,44 @@ test("responsive layout, help and terminal restoration", async () => {
   }
   await term.flush();
   assert.equal(term.isAlternateScreen(), false);
+});
+test("the connected session is subdued while pending approvals and disconnects stay highlighted", async () => {
+  const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
+  let status = "connected";
+  let changed: () => void;
+  const host = Object.assign(new DemoHost(), {
+    state: () => status,
+    onStatus(listener: () => void) {
+      changed = listener;
+      return () => {};
+    },
+  });
+  const app = new App(term, host, () => {});
+  const footer = async () => (await frame(app.ui, term)).split("\n").at(-1)!;
+  try {
+    await app.start();
+    term.sendInput("\x1b[200~/language en\x1b[201~");
+    term.sendInput("\r");
+    const line = await footer();
+    assert.match(line, /Connected · 终端输入与剪贴板 · Ctrl\+P 1 pending/);
+    assert.equal(term.getCell(line.indexOf("Connected"), 31).bold, false);
+    assert.equal(term.getCell(line.indexOf("终端"), 31).bold, false);
+    const pending = visibleWidth(line.slice(0, line.indexOf("Ctrl+P")));
+    assert.equal(term.getCell(pending, 31).bold, true);
+    status = "disconnected";
+    changed!();
+    const warning = await footer();
+    assert.match(warning, /disconnected/);
+    assert.equal(term.getCell(warning.indexOf("disconnected"), 31).bold, true);
+    status = "connected";
+    changed!();
+    term.resize(56, 24);
+    const restored = await footer();
+    assert.match(restored, /Connected.*context/);
+    assert.equal(term.getCell(restored.indexOf("Connected"), 23).bold, false);
+  } finally {
+    await app.stop();
+  }
 });
 test("Ctrl+B opens and closes the sidebar without clearing the screen", async () => {
   const { app, key, paste, view } = await fixture();

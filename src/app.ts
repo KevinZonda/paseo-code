@@ -47,7 +47,7 @@ import {
   setMarkdownRenderRequester,
 } from "#/tui/utils/markdown-options";
 import { Transcript } from "./ui/transcript.ts";
-import { createShell, syncSession } from "./ui/shell.ts";
+import { createShell, setSessionHint, syncSession } from "./ui/shell.ts";
 import { configureEditor } from "./ui/editor.ts";
 import {
   type Composer,
@@ -250,30 +250,36 @@ export class App {
         : state === "demo"
           ? tr("离线演示", "Demo")
           : flat(state);
-    const parts = [
+    const details = [
       this.launch?.hostName ? status + " · " + this.launch.hostName : status,
       a ? name(a) : "Paseo",
-    ];
+    ].join(" · ");
     const unattended = this.unattendedMode;
-    if (this.pendingYolo || unattended)
-      parts.unshift(flat(yoloHint(unattended)));
+    const permission =
+      this.pendingYolo || unattended ? flat(yoloHint(unattended)) : "";
 
     const backgroundApprovals = this.agents.filter(
       (agent) => agent.id !== this.id && agent.pendingPermissions.length,
     ).length;
-    if (backgroundApprovals)
-      parts.push(
-        tr(
+    const pending = backgroundApprovals
+      ? tr(
           `Ctrl+P ${backgroundApprovals} 待审批`,
           `Ctrl+P ${backgroundApprovals} pending`,
-        ),
-      );
+        )
+      : "";
 
-    this.state.footer.setTransientHint(this.notice ? flat(this.notice) : null);
-    this.state.footer.setWarningHint(
-      this.showingHelp
-        ? tr("Esc 返回对话", "Esc to return")
-        : (this.session.blockedReason ?? parts.join(" · ")),
+    const { footer } = this.state;
+    footer.setTransientHint(this.notice ? flat(this.notice) : null);
+    const override = this.showingHelp
+      ? tr("Esc 返回对话", "Esc to return")
+      : this.session.blockedReason;
+    if (override) return footer.setWarningHint(override);
+    setSessionHint(
+      footer,
+      details,
+      permission,
+      pending,
+      state === "connected" || state === "demo",
     );
   }
   private refreshDock() {

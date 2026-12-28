@@ -1,5 +1,11 @@
 import pkg from "../../package.json" with { type: "json" };
 import {
+  DOM_ELEMENT,
+  Span,
+  TextBlock,
+  themeColor,
+} from "@moonshot-ai/pi-tui/dom";
+import {
   ProcessTerminal,
   TuiDomScreen,
   type Terminal,
@@ -87,6 +93,30 @@ export function createShell(terminal: Terminal, preferences: Preferences) {
   } finally {
     setEarlyInput(previous);
   }
+}
+
+// Kimi styles the entire hint as a warning. Keep its sizing and ellipsis,
+// but let the routine session details opt out of the warning style.
+export function setSessionHint(
+  footer: TUIState["footer"],
+  status: string,
+  prefix: string,
+  suffix: string,
+  connected: boolean,
+) {
+  const before = prefix ? prefix + " · " : "";
+  const after = suffix ? " · " + suffix : "";
+  const text = before + status + after;
+  footer.setWarningHint(text);
+  if (!connected || footer.getTransientHint()) return;
+  const hint = footer[DOM_ELEMENT]().children[1]?.children[0];
+  if (!(hint instanceof TextBlock)) return;
+  if (hint.children[0]?.textContent === status && hint.textContent === text)
+    return;
+  const details = new Span(status);
+  details.style.color = themeColor("textDim");
+  details.style.bold = false;
+  hint.replaceChildren(before, details, after);
 }
 
 export function syncSession(
