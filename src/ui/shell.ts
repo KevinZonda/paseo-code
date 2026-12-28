@@ -194,7 +194,7 @@ export function syncSession(
     copyOnSelect: p.copyOnSelect,
     wheelScrollLines: p.wheelScrollLines,
   };
-  // Kimi uses "auto" for its Never Ask badge. Provider IDs have their own semantics.
+  // Only Paseo's unattended flag activates the footer badge.
   state.footer.setState({
     ...state.appState,
     permissionMode: unattended ? "auto" : "manual",

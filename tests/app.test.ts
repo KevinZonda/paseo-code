@@ -121,8 +121,7 @@ test("the connected session is subdued while pending approvals and disconnects s
     term.sendInput("\x1b[200~/language en\x1b[201~");
     term.sendInput("\r");
     const line = await footer();
-    assert.match(line, /Connected · 终端输入与剪贴板 · Ctrl\+P 1 pending/);
-    assert.equal(term.getCell(line.indexOf("Connected"), 31).bold, false);
+    assert.match(line, /^\s*终端输入与剪贴板 · Ctrl\+P 1 pending/);
     assert.equal(term.getCell(line.indexOf("终端"), 31).bold, false);
     const pending = visibleWidth(line.slice(0, line.indexOf("Ctrl+P")));
     assert.equal(term.getCell(pending, 31).bold, true);
@@ -135,8 +134,8 @@ test("the connected session is subdued while pending approvals and disconnects s
     changed!();
     term.resize(56, 24);
     const restored = await footer();
-    assert.match(restored, /Connected.*context/);
-    assert.equal(term.getCell(restored.indexOf("Connected"), 23).bold, false);
+    assert.match(restored, /^\s*终端输入与剪贴板.*context/);
+    assert.equal(term.getCell(restored.indexOf("终端"), 23).bold, false);
   } finally {
     await app.stop();
   }

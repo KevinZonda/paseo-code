@@ -190,7 +190,7 @@ test("the startup picker scopes sessions to the directory and applies YOLO only 
       assert.doesNotMatch(await frame(app.ui, term), /离线草稿/);
       term.sendInput("\r");
       const selected = await frame(app.ui, term, /怎么在终端/);
-      assert.equal(/YOLO.*full-access/.test(selected), yolo);
+      assert.equal(/YOLO +codex/.test(selected), yolo);
     } finally {
       await app.stop();
     }
@@ -232,19 +232,18 @@ test("YOLO belongs to the launch session, including deferred creation, and does 
     try {
       await app.start();
       const screen = await frame(app.ui, term, /YOLO/);
-      assert.match(screen, /YOLO · 可能免审批/);
       if (launch.cwd === "/empty") {
-        assert.match(screen, /新会话待选模型/);
-        assert.doesNotMatch(screen, /完全自动/);
+        assert.match(screen, /YOLO · 新会话待选模型/);
+        assert.doesNotMatch(screen, /YOLO +Paseo/);
         term.sendInput("\x1b[200~/new codex/gpt-5.5\x1b[201~");
         term.sendInput("\r");
-        assert.match(await frame(app.ui, term, /新会话/), /YOLO.*full-access/);
-      } else assert.match(screen, /full-access/);
+        await frame(app.ui, term, /YOLO +codex/);
+      }
       if (launch.cwd === demoCwd && !launch.session)
         assert.match(screen, /新会话/);
-      assert.match(await frame(app.ui, term), /完全自动 +codex \/ gpt-5\.5/);
+      assert.match(await frame(app.ui, term), /YOLO +codex \/ gpt-5\.5/);
       term.sendInput("\t");
-      assert.doesNotMatch(await frame(app.ui, term), /YOLO|完全自动/);
+      assert.doesNotMatch(await frame(app.ui, term), /YOLO/);
     } finally {
       await app.stop();
     }
@@ -268,12 +267,12 @@ test("--yolo and -m stage the first turn and respect an explicit permission chan
     };
     try {
       await app.start();
-      assert.match(await frame(app.ui, term), /YOLO.*full-access/);
+      assert.match(await frame(app.ui, term), /YOLO +codex/);
       if (override) {
         await submit("/permission read-only");
         assert.doesNotMatch(
           await submit("/model codex/gpt-5.4"),
-          /YOLO|完全自动/,
+          /YOLO/,
         );
       }
       assert.equal(create.mock.callCount(), 0);
@@ -290,7 +289,7 @@ test("--yolo and -m stage the first turn and respect an explicit permission chan
   }
 });
 
-test("the footer reports the provider's unattended scope and clears it on a mode change", async () => {
+test("the footer shows one unattended badge and keeps scope details in the permission picker", async () => {
   const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
   const host = new DemoHost();
   const connect = host.connect.bind(host);
@@ -315,19 +314,23 @@ test("the footer reports the provider's unattended scope and clears it on a mode
   try {
     await app.start();
     const screen = await frame(app.ui, term);
-    assert.match(
-      screen,
-      /YOLO.*Project access \(custom\).*Writes only inside the project/,
-    );
+    assert.equal(screen.match(/YOLO/g)?.length, 1);
+    assert.doesNotMatch(screen, /Project access|Writes only/);
+    assert.match(screen.split("\n").at(-1)!, /离线演示 · 终端输入与剪贴板/);
+    term.sendInput("\x1b[200~/permission\x1b[201~");
+    term.sendInput("\r");
+    await frame(app.ui, term, /Writes only inside the project/);
+    term.sendInput("\x1b");
+    await frame(app.ui, term, /离线演示/);
     term.sendInput("\x1b[200~/permission default\x1b[201~");
     term.sendInput("\r");
-    assert.doesNotMatch(await frame(app.ui, term, /default/), /YOLO|完全自动/);
+    assert.doesNotMatch(await frame(app.ui, term, /default/), /YOLO/);
   } finally {
     await app.stop();
   }
 });
 
-test("Never Ask precedes the model only for the active unattended mode", async () => {
+test("YOLO precedes the model only for the active unattended mode", async () => {
   const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
   const host = new DemoHost();
   const connect = host.connect.bind(host);
@@ -349,13 +352,14 @@ test("Never Ask precedes the model only for the active unattended mode", async (
     await app.start();
     submit("/language en");
     const initial = await frame(app.ui, term, /Welcome to Paseo/);
-    assert.doesNotMatch(initial, /Never Ask/);
+    assert.doesNotMatch(initial, /YOLO/);
     submit("/permission custom");
     const screen = await frame(app.ui, term, /custom/);
-    assert.match(screen, /Never Ask +codex \/ gpt-5\.5/);
+    assert.match(screen, /YOLO +codex \/ gpt-5\.5/);
+    assert.doesNotMatch(screen, /Never Ask|May skip approval/);
     const lines = screen.split("\n");
-    const row = lines.findIndex((line) => line.includes("Never Ask"));
-    const column = lines[row].indexOf("Never Ask");
+    const row = lines.findIndex((line) => line.includes("YOLO"));
+    const column = lines[row].indexOf("YOLO");
     assert.equal(term.getCell(column, row).bold, true);
   } finally {
     await app.stop();

@@ -27,7 +27,6 @@ import {
 import {
   activeUnattendedMode,
   enableYolo,
-  yoloHint,
   yoloMode,
   type PermissionMode,
 } from "./core/permissions.ts";
@@ -299,17 +298,18 @@ export class App {
     const state = this.host.state();
     const status =
       state === "connected"
-        ? tr("已连接", "Connected")
+        ? ""
         : state === "demo"
           ? tr("离线演示", "Demo")
           : flat(state);
     const details = [
-      this.launch?.hostName ? status + " · " + this.launch.hostName : status,
+      status,
+      this.launch?.hostName,
       a ? name(a) : this.preset?.title || tr("新会话", "New session"),
-    ].join(" · ");
-    const unattended = this.unattendedMode;
-    const permission =
-      this.preset?.yolo || unattended ? flat(yoloHint(unattended)) : "";
+    ].filter(Boolean).join(" · ");
+    const permission = this.preset?.yolo && !this.unattendedMode
+      ? tr("YOLO · 新会话待选模型", "YOLO · Select a model")
+      : "";
 
     const backgroundApprovals = this.agents.filter(
       (agent) => agent.id !== this.id && agent.pendingPermissions.length,
