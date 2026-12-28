@@ -61,7 +61,7 @@ export function project(page: Page): Line[] {
 
 async function fetchPage(timeline: Timeline, cursor?: Cursor, limit = 60) {
   const page = await timeline.refetch({
-    direction: "before",
+    direction: cursor ? "before" : "tail",
     projection: "projected",
     limit,
     cursor,

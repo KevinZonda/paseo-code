@@ -17,20 +17,29 @@ import { Transcript } from "../src/ui/transcript.ts";
 import { readSettings } from "../src/ui/preferences.ts";
 
 type Timeline = Parameters<typeof watchTimeline>[0];
-function fixture() {
+function fixture(newest = 6) {
   let emit = (_event: { event: { type: string } }) => {};
-  let newest = 6;
   const calls: number[] = [];
   const timeline = {
     subscribe(handler: typeof emit) {
       emit = handler;
       return Object.assign(() => {}, { ready: Promise.resolve() });
     },
-    async refetch(options: { cursor?: { seq: number } }) {
+    async refetch(options: { direction: string; cursor?: { seq: number } }) {
       const last = options.cursor ? options.cursor.seq - 1 : newest;
       const first = last - 1;
       calls.push(last);
       const epoch = "test";
+      // On an empty timeline Paseo 0.22.4 reports hasOlder for a cursorless before.
+      if (!newest)
+        return {
+          epoch,
+          startCursor: null,
+          endCursor: null,
+          hasOlder: options.direction === "before",
+          entries: [],
+        };
+      assert.equal(options.direction, options.cursor ? "before" : "tail");
       return {
         epoch,
         startCursor: { seq: first, epoch },
@@ -56,6 +65,36 @@ function fixture() {
     },
   };
 }
+
+test("a new session loads empty history and receives its first messages", async (t) => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const { timeline, advance, calls } = fixture(0);
+  const updates: Line[][] = [];
+  const errors: unknown[] = [];
+  const reader = watchTimeline(
+    timeline,
+    (rows) => updates.push(rows),
+    (error) => errors.push(error),
+  );
+  try {
+    await flush();
+    assert.deepEqual(errors, []);
+    assert.equal(updates.length, 1);
+    assert.deepEqual(updates[0], []);
+    await reader.older();
+    assert.deepEqual(calls, [0]);
+    const snapshot = await readHistory(timeline, () => true);
+    assert.deepEqual(snapshot.rows, []);
+    assert.equal(snapshot.head, null);
+    advance();
+    t.mock.timers.runAll();
+    await flush();
+    assert.deepEqual(errors, []);
+    assert.deepEqual(updates[1].map((row) => row.seq), [1, 2]);
+  } finally {
+    reader();
+  }
+});
 
 test("scroll pages deduplicate, survive live updates, and stop at the beginning", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });
