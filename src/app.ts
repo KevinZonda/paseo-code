@@ -1,8 +1,9 @@
+import { Session } from "./core/session.ts";
+import { Drafts, type FirstPrompt } from "./core/drafts.ts";
 import { menu as showChoices } from "./menu.ts";
 import { savedHosts, target, defaultURL, type HostRoute } from "./hosts.ts";
 import {
   ProcessTerminal,
-  getImageDimensions,
   type Component,
   HStack,
   TuiDomScreen,
@@ -21,7 +22,6 @@ import {
   type Agent,
   type Host,
   type Line,
-  type Photo,
 } from "./model.ts";
 import { flat, help, mint, name, row, sidebar } from "./view.ts";
 
@@ -40,7 +40,7 @@ import {
 } from "#/tui/utils/markdown-options";
 import { Transcript } from "./transcript.ts";
 import { createShell, syncSession } from "./shell.ts";
-import { Prompt, commandName, configureEditor } from "./editor.ts";
+import { commandName, configureEditor } from "./editor.ts";
 import {
   MoonLoader,
   ActivityPaneComponent,
@@ -75,12 +75,6 @@ for (const cmd of ["/archive", "/restore", "/fork", "/compact"])
   commands.set(cmd, sessionsCommand);
 commands.set("/cd", (ctx, _, arg) => pickDirectory(ctx, arg));
 
-interface Draft {
-  editor: Prompt;
-  photos: { placeholder: string; id: number; image: Photo }[];
-  busy: boolean;
-}
-
 const blank: Line[] = [];
 const waiting = (text: string): Line[] => [{ role: "note", text }];
 
@@ -99,17 +93,11 @@ export class App {
   private loader?: MoonLoader;
   private saving = false;
   private answering = new Set<string>();
-  private agents: Agent[] = [];
-  private drafts = new Map<string, Draft>();
-  private id = "";
-  private preferred?: string;
-  private unavailableCwd?: string;
-  private opening = false;
-  private draftKey = "startup";
+  private session: Session;
+  private drafts: Drafts;
+  private switchingHost = false;
   private pinned = new Set<string>();
   private favorites = new Set<string>();
-  private saveTimer?: NodeJS.Timeout;
-  private savedDraft = "";
   private lastModel?: string;
   private rows: Line[] = [];
   private notice = "";
@@ -118,9 +106,7 @@ export class App {
   private stopping = new Set<string>();
   private showingHelp = false;
   private unsubscribe?: () => void;
-  private stopped = false;
   private tick?: NodeJS.Timeout;
-  private ready = false;
   private quitArmed = false;
   private lastState = "";
   private clearTimer?: NodeJS.Timeout;
@@ -136,6 +122,7 @@ export class App {
       current: () => boolean,
     ) => Promise<void>,
   ) {
+    this.session = new Session(host);
     let warning: unknown;
     this.settings = readSettings((e) => {
       warning = e;
@@ -145,6 +132,7 @@ export class App {
     this.ui = shell.ui;
     this.state = shell.state;
     this.editor = shell.editor;
+    this.drafts = new Drafts(this.editor, this.state, host, this.error);
     this.transcript = new Transcript(this.ui, this.state);
     this.transcript.onOlder = () => {
       if (this.id && !this.stopped && !this.approval && !this.showingHelp)
@@ -165,17 +153,9 @@ export class App {
       return true;
     };
     this.editor.onSubmit = (text) => {
-      if (this.panel || this.draft().busy) return;
+      if (this.panel || this.drafts.current.busy) return;
       this.editor.addToHistory(text);
       void this.submit(text);
-    };
-    this.draft().editor.attach(this.editor);
-    const changed = this.editor.onChange;
-    this.editor.onChange = (text) => {
-      changed?.call(this.editor, text);
-      clearTimeout(this.saveTimer);
-      if (this.host.store && this.ready && !this.stopped)
-        this.saveTimer = setTimeout(() => this.persist(), 400);
     };
     if (warning) this.error(warning);
     let targets: (string | undefined)[] = [];
@@ -191,7 +171,7 @@ export class App {
     });
     side.handleMouse = (event) => {
       if (
-        this.ready &&
+        this.session.ready &&
         !this.opening &&
         !this.panel &&
         event.type === "click" &&
@@ -211,55 +191,22 @@ export class App {
     this.transcript.set(this.rows);
   }
   private get active() {
-    return this.agents.find((a) => a.id === this.id);
+    return this.session.active;
+  }
+  private get id() {
+    return this.session.id;
+  }
+  private get agents() {
+    return this.session.agents;
+  }
+  private get stopped() {
+    return this.session.kind === "closed";
+  }
+  private get opening() {
+    return this.switchingHost || this.session.kind === "creating";
   }
   private get cwd() {
-    return (
-      this.active?.cwd ??
-      this.unavailableCwd ??
-      this.launch?.cwd ??
-      process.cwd()
-    );
-  }
-  private get blockedReason() {
-    if (this.host.state() === "identity-changed")
-      return tr(
-        "主机身份已变化，已断开。用 /host 重新选择主机",
-        "Host identity changed. Disconnected. Select a host with /host.",
-      );
-    if (this.unavailableCwd !== undefined)
-      return tr(
-        "会话已不可用，已暂停发送。按 F3 选择会话或用 /restore 恢复",
-        "Session unavailable. Sending paused. Use F3 or /restore.",
-      );
-  }
-  private draft() {
-    let draft = this.drafts.get(this.draftKey);
-    if (!draft) {
-      const id = this.draftKey;
-      draft = { editor: new Prompt(), photos: [], busy: false };
-      this.drafts.set(id, draft);
-    }
-    return draft;
-  }
-  private snapshot() {
-    let text = this.editor.getExpandedText();
-    for (const photo of this.draft().photos)
-      text = text.replaceAll(photo.placeholder, "");
-    return { text, history: this.state.promptHistory.entries };
-  }
-  private persist() {
-    clearTimeout(this.saveTimer);
-    if (!this.host.store?.savesText || this.draftKey === "startup") return;
-    try {
-      const state = this.snapshot(),
-        key = JSON.stringify(state);
-      if (this.savedDraft === key) return;
-      this.host.store.write(this.draftKey, state.text, state.history);
-      this.savedDraft = key;
-    } catch (e) {
-      this.error(e);
-    }
+    return this.session.cwd ?? this.launch?.cwd ?? process.cwd();
   }
   private remember(model: string) {
     this.lastModel = model;
@@ -269,27 +216,14 @@ export class App {
       this.error(e);
     }
   }
-  private openCreated(id: string) {
-    if (this.stopped) return;
-    this.select(id, true);
-    // A create response may precede the catalog update. Never keep the
-    // previous conversation as a send target while waiting for the new one.
-    if (!this.active) this.preferred = id;
-  }
   private async openingSession(
     action: () => Promise<string>,
     current: () => boolean,
   ) {
-    if (this.opening || !current()) return;
-    this.opening = true;
-    try {
-      const id = await action();
-      if (!current()) return;
-      this.openCreated(id);
-      return id;
-    } finally {
-      this.opening = false;
-    }
+    const id = await this.session.open(action, current);
+    if (!id || !current()) return;
+    this.select(id, true);
+    return id;
   }
   private layoutSidebar() {
     const root = this.ui.getLayoutRoot();
@@ -333,7 +267,7 @@ export class App {
     this.state.footer.setWarningHint(
       this.showingHelp
         ? tr("Esc 返回对话", "Esc to return")
-        : (this.blockedReason ?? parts.join(" · ")),
+        : (this.session.blockedReason ?? parts.join(" · ")),
     );
   }
   private refreshDock() {
@@ -618,32 +552,14 @@ export class App {
   }
   private select(id: string, force = false) {
     if (this.stopped || (!force && id === this.id)) return;
-    this.persist();
-    this.preferred = undefined;
-    this.unavailableCwd = undefined;
     this.unsubscribe?.();
     this.queueStop?.();
     this.queueStop = undefined;
     this.queue = [];
     this.transcript.clear();
-    this.draft().editor.detach(this.editor, this.state.promptHistory.entries);
-    this.id = id;
-    this.draftKey = id
-      ? "agent:" + id
-      : "cwd:" + directory(this.launch?.cwd ?? process.cwd());
-    const first = !this.drafts.has(this.draftKey);
-    this.draft().editor.attach(this.editor);
-    if (first && this.host.store) {
-      try {
-        const saved = this.host.store.read(this.draftKey);
-        for (const entry of saved.history.reverse())
-          this.editor.addToHistory(entry);
-        this.editor.setText(saved.text);
-      } catch (e) {
-        this.error(e);
-      }
-    }
-    this.savedDraft = JSON.stringify(this.snapshot());
+    const cwd = id ? this.cwd : (this.launch?.cwd ?? process.cwd());
+    this.session.select(id, cwd);
+    this.drafts.select(id, cwd);
     configureEditor(this.editor, this.host, this.active);
     this.state.notifyPanel.clearUpdates();
 
@@ -714,7 +630,7 @@ export class App {
       this.quit();
       return true;
     }
-    if (!this.ready || this.opening) return true;
+    if (!this.session.ready || this.opening) return true;
     this.quitArmed = false;
     if (this.panel) {
       if (matchesKey(data, "escape")) {
@@ -810,14 +726,14 @@ export class App {
       void this.photo();
       return true;
     }
-    if (this.draft().busy) return true;
+    if (this.drafts.current.busy) return true;
     if (matchesKey(data, "ctrl+e")) {
       void editDraft(this.context()).catch(this.error);
       return true;
     }
     if (matchesKey(data, "ctrl+s")) {
-      if (this.blockedReason) {
-        this.notify(this.blockedReason);
+      if (this.session.blockedReason) {
+        this.notify(this.session.blockedReason);
         return true;
       }
       const draft = this.editor.getExpandedText().trim();
@@ -853,16 +769,13 @@ export class App {
   }
   // A slow picker or command must never act on a different session. A feature
   // can replace its own panel, but user navigation revokes its callbacks.
-  private context(first?: {
-    text: string;
-    draft: Draft;
-    input: string;
-  }): FeatureContext {
+  private context(first?: FirstPrompt): FeatureContext {
     let token = ++this.operation;
     const current = () => !this.stopped && token === this.operation;
     return {
       host: this.host,
       agent: this.active,
+      send: (id, text) => this.session.send(id, text, [], "queue"),
       cwd: this.cwd,
       rows: this.rows,
       ui: this.ui,
@@ -897,25 +810,26 @@ export class App {
           return id;
         }, current);
         if (!created || !first) return;
-        const next = this.draft();
+        const next = this.drafts.current;
         next.photos = first.draft.photos;
         first.draft.photos = [];
         next.busy = true;
         this.editor.addToHistory(first.input);
         try {
-          await this.host.send(
+          await this.session.send(
             created,
             first.text,
             next.photos.map((p) => p.image),
             "queue",
+            true,
           );
-          this.clearImages(next);
+          this.drafts.clearImages(next);
         } catch (error) {
           next.editor.setText(first.input);
           this.error(error);
         } finally {
           next.busy = false;
-          this.persist();
+          this.drafts.persist();
         }
       },
       openDirectory: (cwd) => {
@@ -933,7 +847,7 @@ export class App {
       );
     const ctx = this.context();
     const choose = async (alias: string) => {
-      if (this.unsaved())
+      if (this.drafts.unsaved())
         throw Error(
           tr(
             "请先处理未保存的草稿、附件和进行中的操作",
@@ -944,12 +858,12 @@ export class App {
         alias === "@default"
           ? target(undefined, process.env.PASEO_URL ?? defaultURL)
           : target(alias);
-      this.opening = true;
+      this.switchingHost = true;
       try {
         this.notify(tr("正在连接 ", "Connecting to ") + alias);
         await switchTo(route, ctx.current);
       } finally {
-        this.opening = false;
+        this.switchingHost = false;
       }
     };
     if (arg) return choose(arg);
@@ -972,16 +886,8 @@ export class App {
       true,
     );
   }
-  private unsaved() {
-    return [...this.drafts.values()].some(
-      (d) =>
-        d.busy ||
-        d.photos.length ||
-        (!this.host.store?.savesText && d.editor.getText()),
-    );
-  }
   private quit() {
-    if (this.unsaved() && !this.quitArmed) {
+    if (this.drafts.unsaved() && !this.quitArmed) {
       this.quitArmed = true;
       this.notify(
         tr(
@@ -992,8 +898,8 @@ export class App {
     } else this.exit();
   }
   private async photo() {
-    const d = this.draft();
-    if (d.busy || this.preferred) {
+    const d = this.drafts.current;
+    if (d.busy || this.session.kind === "waiting") {
       this.notify(
         tr(
           "请先选择空闲的输入框",
@@ -1006,18 +912,8 @@ export class App {
     try {
       const image = await this.clipIO.image();
       if (this.stopped) return;
-      const size = getImageDimensions(image.data, image.mimeType);
-      const media = this.state.imageStore.addImage(
-        Buffer.from(image.data, "base64"),
-        image.mimeType,
-        size?.widthPx ?? 0,
-        size?.heightPx ?? 0,
-      );
-      d.photos.push({ id: media.id, placeholder: media.placeholder, image });
-      if (d === this.draft())
-        this.editor.insertTextAtCursor(media.placeholder + " ");
-      else d.editor.append(media.placeholder + " ");
-      if (d === this.draft())
+      this.drafts.attach(d, image);
+      if (d === this.drafts.current)
         this.notify(
           tr(
             "已附加图片 · /clear-images 移除",
@@ -1037,22 +933,12 @@ export class App {
     if (!content) throw Error(tr("没有可复制的内容", "Nothing to copy"));
     this.notify(await this.clipIO.copy(content));
   }
-  private clearImages(d: Draft) {
-    this.state.imageStore.removeMany(d.photos.map((p) => p.id));
-    d.photos = [];
-  }
   private async submit(input: string) {
-    const d = this.draft(),
+    const d = this.drafts.current,
       id = this.id;
-    const photos = d.photos.filter((p) => input.includes(p.placeholder));
-    for (const p of d.photos)
-      if (!photos.includes(p)) this.state.imageStore.remove(p.id);
-    d.photos = photos;
-    const raw = photos
-      .reduce((text, p) => text.replaceAll(p.placeholder, ""), input)
-      .trim();
+    const { photos, raw } = this.drafts.prepare(input);
     if (!raw && !photos.length) {
-      this.clearImages(d);
+      this.drafts.clearImages(d);
       return;
     }
     this.notice = "";
@@ -1060,7 +946,7 @@ export class App {
     const cmd = commandName(word);
     const arg = raw.slice(word.length).trim();
     try {
-      const blocked = this.blockedReason;
+      const blocked = this.session.blockedReason;
       if (
         blocked &&
         cmd !== "/host" &&
@@ -1180,7 +1066,7 @@ export class App {
         return;
       }
       if (raw === "/clear-images") {
-        this.clearImages(d);
+        this.drafts.clearImages(d);
         this.notify(tr("图片已移除", "Images cleared"));
         return;
       }
@@ -1203,7 +1089,10 @@ export class App {
         this.select(target.id);
         return;
       }
-      if (!this.active && (this.id || this.preferred || cmd === "/steer"))
+      if (
+        !this.active &&
+        (this.id || this.session.kind === "waiting" || cmd === "/steer")
+      )
         throw Error(
           tr("会话尚未就绪，请稍后重试", "Session is not ready. Try again."),
         );
@@ -1225,13 +1114,13 @@ export class App {
         return;
       }
       this.ui.requestRender();
-      await this.host.send(
+      await this.session.send(
         id,
         text,
         photos.map((p) => p.image),
         cmd === "/steer" ? "steer" : "queue",
       );
-      this.clearImages(d);
+      this.drafts.clearImages(d);
       if (id === this.id) {
         this.ui.scrollToBottom();
         this.notify(tr("已提交", "Sent"));
@@ -1280,22 +1169,12 @@ export class App {
     }, 750);
     await this.host.connect((agents) => {
       if (this.stopped) return;
-      const previous = this.active;
-      if (this.ready) notifyChanges(this.state, this.agents, agents);
-      const groups = new Map<string, Agent[]>();
-      for (const a of agents) {
-        if (!groups.has(a.cwd)) groups.set(a.cwd, []);
-        groups.get(a.cwd)!.push(a);
-      }
-      this.agents = [...groups.values()].flat();
-      if (!this.ready) return;
-      if (this.preferred && this.active) {
-        this.preferred = undefined;
+      if (this.session.ready) notifyChanges(this.state, this.agents, agents);
+      const change = this.session.update(agents);
+      if (!this.session.ready) return;
+      if (change === "arrived") {
         configureEditor(this.editor, this.host, this.active);
-      } else if (previous && !this.active) {
-        // A catalog update is not user navigation. Keep this editor and its
-        // session key instead of silently loading the launch directory draft.
-        this.unavailableCwd = previous.cwd;
+      } else if (change === "removed") {
         this.unsubscribe?.();
         this.unsubscribe = undefined;
         this.queueStop?.();
@@ -1304,7 +1183,7 @@ export class App {
         this.approval = undefined;
         this.showPanel();
         configureEditor(this.editor, this.host, undefined);
-      } else if (this.unavailableCwd !== undefined && this.active) {
+      } else if (change === "restored") {
         this.select(this.id, true);
         return;
       }
@@ -1330,26 +1209,23 @@ export class App {
       ? await this.host.create(launch.model, launch.cwd)
       : (launch ? findSession(this.agents, launch) : this.agents[0])?.id;
     if (this.stopped) return;
-    this.ready = true;
     // The create response and the catalog update may arrive in either order.
     if (launch?.model) this.remember(launch.model);
-    if (id) this.openCreated(id);
-    else this.select("", true);
+    this.select(id ?? "", true);
     if (launch?.session === "") this.sessions();
     else if (launch?.worktree !== undefined && !id)
       await models(this.context(), "/new", "").catch(this.error);
   }
   async stop() {
     if (this.stopped) return;
-    this.persist();
-    this.stopped = true;
+    this.drafts.close();
+    this.session.close();
     clearInterval(this.tick);
     clearTimeout(this.clearTimer);
     setMarkdownAltScreenActive(false);
     setMarkdownRenderRequester(() => {});
     this.stopTracking?.();
     const disposing = this.disposePanel();
-    this.state.imageStore.clear();
     this.loader?.dispose();
     this.state.footer.dispose();
     this.queueStop?.();

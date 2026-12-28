@@ -5,6 +5,7 @@ import type { Composer } from "./kimi.ts";
 // Per-operation snapshot. Only apply async UI results while current() is true.
 export interface FeatureContext {
   host: Host;
+  send(id: string, text: string): Promise<void>;
   agent?: Agent;
   cwd: string;
   rows: Line[];

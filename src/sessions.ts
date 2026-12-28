@@ -103,12 +103,7 @@ export async function sessionsCommand(
         );
     }
     if (ctx.current())
-      await host.send(
-        agent.id,
-        "/compact" + (arg ? " " + arg : ""),
-        [],
-        "queue",
-      );
+      await ctx.send(agent.id, "/compact" + (arg ? " " + arg : ""));
   }
 }
 
