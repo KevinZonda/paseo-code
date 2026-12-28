@@ -97,7 +97,10 @@ test("reject conflicting or incomplete commands before connecting", async () => 
     [" "],
     [".", ".."],
     ["./project", "--cwd", "/srv/project"],
-    ["--yolo"],
+    ["--check", "--yolo"],
+    ["-S", "--yolo"],
+    ["-yolo", "--yolo"],
+    ["-y"],
   ])
     assert.throws(() => parseCli(argv), argv.join(" "));
   await assert.rejects(readPrompt(parseCli(["-p", "  "])), /Empty/);

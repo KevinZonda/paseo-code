@@ -16,6 +16,7 @@ import {
   type Terminal,
 } from "@moonshot-ai/pi-tui";
 import { findSession, type Launch } from "./core/selection.ts";
+import { enableYolo, yoloMode } from "./core/permissions.ts";
 import { clipboard } from "./ui/clipboard.ts";
 import {
   errorText,
@@ -77,6 +78,8 @@ export class App {
   private browser: SessionBrowser;
   private switcher: HostSwitcher;
   private lastModel?: string;
+  private pendingYolo = false;
+  private yoloSession?: { id: string; mode: string };
   private rows: Line[] = [];
   private notice = "";
   private operation = 0;
@@ -196,6 +199,19 @@ export class App {
     this.select(id, true);
     return id;
   }
+  private async createSession(
+    model: string,
+    cwd: string,
+    current: () => boolean,
+  ) {
+    const mode = this.pendingYolo
+      ? await yoloMode(this.host, model, cwd)
+      : undefined;
+    if (!current()) throw Error("Session creation cancelled");
+    const id = await this.host.create(model, cwd, mode);
+    if (mode) this.yoloSession = { id, mode };
+    return id;
+  }
   private refreshHint() {
     const a = this.active;
     const state = this.host.state();
@@ -209,6 +225,14 @@ export class App {
       this.launch?.hostName ? status + " · " + this.launch.hostName : status,
       a ? name(a) : "Paseo",
     ];
+    const mode = a?.currentModeId ?? a?.runtimeInfo?.modeId;
+    if (
+      this.pendingYolo ||
+      (this.yoloSession?.id === this.id &&
+        (!mode || this.yoloSession.mode === mode)) ||
+      a?.availableModes?.some((m) => m.id === mode && m.isUnattended)
+    )
+      parts.unshift("YOLO");
 
     this.state.footer.setTransientHint(this.notice ? flat(this.notice) : null);
     this.state.footer.setWarningHint(
@@ -346,6 +370,7 @@ export class App {
     this.queue = [];
     this.transcript.clear();
     const cwd = id ? this.cwd : (this.launch?.cwd ?? process.cwd());
+    if (id) this.pendingYolo = false;
     this.session.select(id, cwd);
     this.drafts.select(id, cwd);
     configureEditor(this.editor, this.host, this.active);
@@ -524,7 +549,7 @@ export class App {
       remember: (model) => this.remember(model),
       create: async (provider, cwd) => {
         const created = await this.openingSession(async () => {
-          const id = await this.host.create(provider, cwd);
+          const id = await this.createSession(provider, cwd, current);
           this.remember(provider);
           if (first && current()) first.draft.editor.setText("");
           return id;
@@ -554,6 +579,7 @@ export class App {
       },
       openDirectory: (cwd) => {
         if (!current()) return;
+        this.pendingYolo = false;
         this.launch = { cwd, hostName: this.launch?.hostName };
         this.select(findSession(this.agents, this.launch)?.id ?? "", true);
       },
@@ -788,9 +814,21 @@ export class App {
       );
       if (this.stopped) return;
     }
+    const existing = launch?.model
+      ? undefined
+      : launch
+        ? findSession(this.agents, launch)
+        : this.agents[0];
+    this.pendingYolo = !!launch?.yolo && !existing;
+    if (launch?.yolo && existing) {
+      const mode = await enableYolo(this.host, existing, () =>
+        this.stopped ? undefined : this.agents.find((a) => a.id === existing.id),
+      );
+      this.yoloSession = { id: existing.id, mode };
+    }
     const id = launch?.model
-      ? await this.host.create(launch.model, launch.cwd)
-      : (launch ? findSession(this.agents, launch) : this.agents[0])?.id;
+      ? await this.createSession(launch.model, launch.cwd, () => !this.stopped)
+      : existing?.id;
     if (this.stopped) return;
     // The create response and the catalog update may arrive in either order.
     if (launch?.model) this.remember(launch.model);

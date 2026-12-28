@@ -30,7 +30,7 @@ export function providerService(
       .flatMap((entry) => entry.models ?? []);
   }
 
-  async function modes(agent: Agent) {
+  async function modes(agent: Pick<Agent, "provider" | "cwd">) {
     const result = await providers.listModes(agent.provider, {
       cwd: agent.cwd,
     });

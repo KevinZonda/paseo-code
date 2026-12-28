@@ -210,9 +210,9 @@ export class PaseoHost implements Host {
     if (page.error) throw Error(String(page.error));
     return ownReply(page, messageId);
   }
-  async create(provider: string, cwd: string) {
+  async create(provider: string, cwd: string, modeId?: string) {
     const agent = await this.sdk.agents.create({
-      config: { provider },
+      config: { provider, modeId },
       cwd,
     });
     return agent.id;

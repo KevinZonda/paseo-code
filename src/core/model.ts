@@ -68,7 +68,7 @@ export interface Host {
     messageId: string,
     hostName?: string,
   ): Promise<string>;
-  create(provider: string, cwd: string): Promise<string>;
+  create(provider: string, cwd: string, modeId?: string): Promise<string>;
   answer(
     id: string,
     requestId: string,

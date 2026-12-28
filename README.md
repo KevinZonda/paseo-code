@@ -84,9 +84,14 @@ An explicitly empty `--url` is an error. This prevents a script with an empty ad
 | `pcode -S` | Open the session picker. |
 | `pcode -S abc123` | Open an exact session ID or unique prefix across projects. |
 | `pcode -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |
+| `pcode --yolo` or `pcode -yolo` | Request the provider's unattended mode for the session you open or create at startup. |
 | `pcode . -w fix-login --worktree-base main` | Start in a new Git worktree based on `main`. |
 | `pcode --cwd /srv/project` | Use a working directory on the host. |
 | `pcode -h` / `pcode -V` | Print help or the installed version. |
+
+**Use `--yolo` only in a trusted workspace.** The agent may edit files and run commands without asking. The host can retain this setting for that session after you quit. Use `/permission` to change it. Switching sessions or hosts does not apply the flag again.
+
+You can combine it with `-m`, `-c`, `-S <id>` or `-p`. For example, `pcode -c --yolo` changes the latest session in this directory. If the provider offers no unattended mode or rejects the change, the CLI reports the error without sending the prompt. Existing approval requests still require a response.
 
 The long forms are `--continue`, `--session`, `--model` and `--prompt`. `-r` / `--resume` works like `-S`. Choose one of `-c`, `-S` and `-m`.
 

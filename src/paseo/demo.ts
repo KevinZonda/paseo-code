@@ -112,9 +112,10 @@ export class DemoHost implements Host {
     rows.splice(index);
     this.watchers.get(id)?.([...rows]);
   }
-  async create(provider: string, cwd: string) {
+  async create(provider: string, cwd: string, modeId?: string) {
     const [name, ...model] = provider.split("/");
     const id = this.add("新会话", cwd, name, model.join("/"));
+    if (modeId) this.agents.at(-1)!.currentModeId = modeId;
     this.list(this.agents.filter((a) => !a.archivedAt));
     return id;
   }

@@ -84,9 +84,14 @@ pcode host remove lab
 | `pcode -S` | 打开会话选择器。 |
 | `pcode -S abc123` | 用完整 ID 或唯一前缀跨项目打开会话。 |
 | `pcode -m codex/gpt-5.5` | 使用主机上可用的服务提供方和模型新建会话。 |
+| `pcode --yolo` 或 `pcode -yolo` | 为启动时打开或创建的会话启用服务提供方的无人值守模式。 |
 | `pcode . -w fix-login --worktree-base main` | 基于 `main` 创建 Git 工作树并在其中启动。 |
 | `pcode --cwd /srv/project` | 指定主机上的工作目录。 |
 | `pcode -h` / `pcode -V` | 查看帮助或版本。 |
+
+**仅在可信的工作区使用 `--yolo`。** 智能体可能直接修改文件、执行命令，无需逐次确认。退出后主机可能保留该会话的权限设置，可用 `/permission` 切换。切换会话或主机时不会再次应用这个参数。
+
+可以搭配 `-m`、`-c`、`-S <id>` 或 `-p`，例如 `pcode -c --yolo` 会更改当前目录最近一次会话的权限。如果服务提供方不支持无人值守或拒绝切换，CLI 会报错并停止发送消息。已有的审批请求仍需手动处理。
 
 长参数分别为 `--continue`、`--session`、`--model` 和 `--prompt`。`-r` / `--resume` 与 `-S` 等效。`-c`、`-S` 和 `-m` 三者只能选一个。
 

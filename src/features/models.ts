@@ -7,6 +7,7 @@ import type { FeatureContext } from "./feature.ts";
 import { ChoicePickerComponent } from "../ui/kimi.ts";
 import { tr } from "../core/locale.ts";
 import type { Agent } from "../core/model.ts";
+import { permissionModes } from "../core/permissions.ts";
 import { flat } from "../ui/view.ts";
 
 type Model = NonNullable<PaseoProviderModelsResult["models"]>[number];
@@ -30,18 +31,6 @@ async function catalog(ctx: FeatureContext, provider?: string) {
   return ctx.host.services
     ? ctx.host.services.providers.catalog(ctx.cwd, ctx.current, provider)
     : demoModels().filter((m) => !provider || m.provider === provider);
-}
-async function permissionModes(
-  ctx: FeatureContext,
-  agent: Agent,
-): Promise<Mode[]> {
-  if (agent.availableModes?.length) return agent.availableModes;
-  if (!ctx.host.services)
-    return [
-      { id: "default", label: tr("默认", "Default") },
-      { id: "read-only", label: tr("只读", "Read only") },
-    ];
-  return ctx.host.services.providers.modes(agent);
 }
 
 // Provider changes must target the same session and provider that supplied the choices.
@@ -165,7 +154,7 @@ async function plan(ctx: FeatureContext, agent: Agent, arg: string) {
       agent.options?.plan_mode ?? feature?.value ?? control?.defaultValue;
     return change(ctx, agent, "plan", arg || (active ? "off" : "on"));
   }
-  const modes = await permissionModes(ctx, agent);
+  const modes = await permissionModes(ctx.host, agent);
   const target = modes.find(planning);
   if (!target)
     throw Error(
@@ -208,7 +197,7 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
       agent,
       "permission",
       tr("权限模式", "Permission mode"),
-      await permissionModes(ctx, agent),
+      await permissionModes(ctx.host, agent),
       agent.currentModeId ?? agent.runtimeInfo?.modeId,
       arg,
     );

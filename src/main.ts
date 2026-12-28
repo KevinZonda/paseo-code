@@ -30,6 +30,7 @@ async function main() {
     model: values.model,
     session: values.session,
     continue: values.continue,
+    yolo: values.yolo,
     worktree: values.worktree,
     worktreeBase: values.worktreeBase,
   };

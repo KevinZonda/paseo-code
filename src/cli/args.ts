@@ -1,4 +1,5 @@
 import { findSession, type Launch } from "../core/selection.ts";
+import { enableYolo, yoloMode } from "../core/permissions.ts";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -16,6 +17,8 @@ export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
   -S, --session [id]   Pick a session or open an ID / unique prefix
   -r, --resume [id]    Alias for --session
   -m, --model <name>   Start a new session with provider/model
+      --yolo, -yolo    Use the provider's unattended mode for the launch session
+                       Tools may run without approval. The session can retain this mode.
   -w, --worktree [name]  Create a Git worktree on the host
       --worktree-base <ref>  Use a starting ref with -w
       --cwd <path>     Working directory on the selected host
@@ -54,6 +57,7 @@ export function parseCli(argv: string[]) {
   const end = argv.indexOf("--");
   const args = argv.map((arg, i) => {
     if (end !== -1 && i >= end) return arg;
+    if (arg === "-yolo") return "--yolo";
     const next = argv[i + 1];
     if (next !== undefined && !next.startsWith("-")) return arg;
     if (["-S", "--session", "-r", "--resume"].includes(arg))
@@ -75,6 +79,7 @@ export function parseCli(argv: string[]) {
       version: { type: "boolean", short: "V" },
       demo: { type: "boolean" },
       check: { type: "boolean" },
+      yolo: { type: "boolean" },
       host: { type: "string" },
       url: { type: "string" },
       cwd: { type: "string" },
@@ -102,6 +107,9 @@ export function parseCli(argv: string[]) {
   if (v.host !== undefined && (!v.host.trim() || v.url !== undefined || v.demo))
     throw Error("Use --host <name> without --url or --demo");
   const session = v.session ?? v.resume;
+  if (v.yolo && v.check) throw Error("--yolo cannot be used with --check");
+  if (v.yolo && session === "")
+    throw Error("--yolo requires a session ID with -S/-r");
   const modes = [
     session !== undefined,
     v.continue,
@@ -189,6 +197,7 @@ export async function runPrompt(
   if (latest && (launch.continue || launch.session)) {
     if (latest.pendingPermissions.length || latest.status === "running")
       throw Error("Session is busy or needs approval: " + latest.id);
+    if (launch.yolo) await enableYolo(host, latest);
     id = latest.id;
   } else {
     const model =
@@ -206,7 +215,8 @@ export async function runPrompt(
             launch.worktree || undefined,
             launch.worktreeBase,
           );
-    id = await host.create(model, cwd);
+    const mode = launch.yolo ? await yoloMode(host, model, cwd) : undefined;
+    id = await host.create(model, cwd, mode);
   }
   const messageId = randomUUID();
   const run = () => host.run(id, prompt, messageId, launch.hostName);

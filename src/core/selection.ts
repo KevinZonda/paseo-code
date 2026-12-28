@@ -5,6 +5,7 @@ export interface Launch {
   cwd: string;
   session?: string;
   continue?: boolean;
+  yolo?: boolean;
   model?: string;
   worktree?: string;
   worktreeBase?: string;
