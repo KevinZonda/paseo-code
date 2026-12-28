@@ -7,12 +7,11 @@ import {
 import { tr } from "./locale.ts";
 import type { Host, Line } from "./model.ts";
 import { menu } from "./menu.ts";
-import { readHistory } from "./paseo.ts";
 import type { FeatureContext } from "./feature.ts";
 import { flat, safe, mint, ice, red, gold } from "./view.ts";
 
 type FileDiff = Awaited<
-  ReturnType<NonNullable<Host["daemon"]>["getCheckoutDiff"]>
+  ReturnType<NonNullable<Host["services"]>["git"]["diff"]>
 >["files"][number];
 
 export function changedPaths(rows: Line[]) {
@@ -144,13 +143,12 @@ export async function gitCommand(
   cmd: string,
   arg: string,
 ) {
-  const { daemon, sdk } = ctx.host;
-  if (!daemon && ctx.host.state() !== "demo") throw Error("Git unavailable");
+  const { services } = ctx.host;
+  if (!services && ctx.host.state() !== "demo") throw Error("Git unavailable");
   if (cmd === "/changes") {
     if (!ctx.agent) throw Error(tr("请先选择会话", "Select a session"));
-    const rows = sdk
-      ? (await readHistory(sdk.agents.ref(ctx.agent.id).timeline, ctx.current))
-          .rows
+    const rows = services
+      ? (await services.agents.history(ctx.agent.id, ctx.current)).rows
       : ctx.rows;
     const paths = changedPaths(rows);
     if (!paths.length)
@@ -168,15 +166,13 @@ export async function gitCommand(
       true,
     );
   }
-  const status = daemon ? await daemon.getCheckoutStatus(ctx.cwd) : undefined;
+  const status = await services?.git.status(ctx.cwd);
   if (!ctx.current()) return;
   if (status && !status.isGit)
     throw Error(
       tr("主机目录不是 Git 仓库", "Not a Git repository on this host"),
     );
-  const result = daemon
-    ? await daemon.getCheckoutDiff(ctx.cwd, { mode: "uncommitted" })
-    : undefined;
+  const result = await services?.git.diff(ctx.cwd);
   if (result?.error)
     throw Error(
       typeof result.error === "string" ? result.error : result.error.message,

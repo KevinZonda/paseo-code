@@ -7,7 +7,7 @@ import {
 import { ChoicePickerComponent } from "./kimi.ts";
 import type { FeatureContext } from "./feature.ts";
 import type { Agent, Line } from "./model.ts";
-import { readHistory } from "./paseo.ts";
+
 import { flat, safe } from "./view.ts";
 import { tr } from "./locale.ts";
 
@@ -54,29 +54,8 @@ function confirmUndo(
   const { host } = ctx;
   const rewind = async () => {
     if (!ctx.current()) return;
-    if (host.daemon) {
-      // Never rewind new messages which arrived while the dialog was open.
-      const page = await host.daemon.fetchAgentTimeline(agent.id, {
-        direction: "before",
-        projection: "projected",
-        limit: 1,
-      });
-      if (!ctx.current()) return;
-      if (page.error) throw Error(page.error);
-      if (
-        !head ||
-        page.endCursor?.epoch !== head.epoch ||
-        page.endCursor.seq !== head.seq ||
-        page.agent?.status === "running" ||
-        page.agent?.pendingPermissions.length
-      )
-        throw Error(
-          tr(
-            "会话已更改，请重新选择",
-            "Session changed. Select the message again.",
-          ),
-        );
-      await host.daemon.rewindAgent(agent.id, choice.id, "conversation");
+    if (host.services) {
+      await host.services.agents.rewind(agent.id, choice.id, head, ctx.current);
     } else if (host.rewind) await host.rewind(agent.id, choice.id);
     else
       throw Error(
@@ -147,8 +126,8 @@ export async function history(ctx: FeatureContext, cmd: string, arg: string) {
       );
   }
 
-  const snapshot = host.sdk
-    ? await readHistory(host.sdk.agents.ref(agent.id).timeline, ctx.current)
+  const snapshot = host.services
+    ? await host.services.agents.history(agent.id, ctx.current)
     : { rows: ctx.rows, segment: undefined, head: undefined };
   if (!ctx.current()) return;
   if (cmd === "/undo") {

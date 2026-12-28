@@ -6,10 +6,10 @@ import { tr } from "./locale.ts";
 import { errorText, type Host } from "./model.ts";
 import { flat } from "./view.ts";
 
-type WorktreeHost = Partial<Pick<Host, "sdk" | "daemon" | "state">>;
+type WorktreeHost = Partial<Pick<Host, "services" | "state">>;
 type Checkout = Pick<
   Awaited<
-    ReturnType<NonNullable<Host["daemon"]>["listCheckoutWorktrees"]>
+    ReturnType<NonNullable<Host["services"]>["git"]["worktrees"]>
   >[number],
   "path" | "branchName" | "head" | "containsCwd"
 >;
@@ -17,7 +17,7 @@ type Checkout = Pick<
 const demos = new WeakMap<WorktreeHost, Checkout[]>();
 
 async function checkouts(host: WorktreeHost, cwd: string): Promise<Checkout[]> {
-  if (host.daemon) return host.daemon.listCheckoutWorktrees(cwd);
+  if (host.services) return host.services.git.worktrees(cwd);
   if (host.state?.() !== "demo")
     throw Error(tr("主机不支持列出工作树", "Worktree listing unavailable"));
   let rows = demos.get(host);
@@ -66,7 +66,7 @@ export async function createWorktree(
         ": " +
         branchName,
     );
-  if (!host.sdk && host.state?.() === "demo") {
+  if (!host.services && host.state?.() === "demo") {
     const branchName = name || "ptui-" + randomUUID().slice(0, 8);
     const entries = await checkouts(host, cwd);
     if (entries.some((row) => row.branchName === branchName))
@@ -76,45 +76,10 @@ export async function createWorktree(
     demos.get(host)!.push({ path, branchName, head: null, containsCwd: false });
     return path;
   }
-  if (!host.sdk || !host.daemon)
+  if (!host.services)
     throw Error(tr("主机不支持新建工作树", "Worktree creation unavailable"));
-
-  // Paseo rejects symbolic HEAD and otherwise defaults to the repository's
-  // upstream branch. Pin the tip of the user's actual checkout on the host.
-  const refName =
-    base === "HEAD"
-      ? (await checkouts(host, cwd)).find((row) => row.containsCwd)?.head
-      : base;
-  if (!refName)
-    throw Error(
-      tr(
-        "无法确定当前提交，请指定基准",
-        "Cannot resolve HEAD. Specify a base ref",
-      ),
-    );
-  // Paseo may branch off an existing local branch instead of the requested base.
-  if (name) {
-    const branch = await host.daemon.validateBranch({ cwd, branchName: name });
-    if (branch.error) throw Error(branch.error);
-    if (branch.exists && !branch.isRemote) throw exists(name);
-  }
-  const workspace = await host.sdk.workspaces.create({
-    source: {
-      kind: "worktree",
-      cwd,
-      action: "branch-off",
-      refName,
-      ...(name && { branchName: name }),
-      ...(name && /[a-z0-9]/i.test(name) && { worktreeSlug: name }),
-    },
-  });
-  if (!workspace.directory)
-    throw Error(
-      tr("主机未返回工作树目录", "Host returned no worktree directory"),
-    );
-  return workspace.directory;
+  return host.services.git.create(cwd, base, name);
 }
-
 async function createAndOpen(
   ctx: FeatureContext,
   name?: string,

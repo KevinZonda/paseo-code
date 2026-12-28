@@ -10,7 +10,7 @@ import { DemoHost } from "../src/demo.ts";
 import type { FeatureContext } from "../src/feature.ts";
 import { history, undoChoices } from "../src/history.ts";
 import type { Agent, Line } from "../src/model.ts";
-import { readHistory, watchTimeline } from "../src/paseo.ts";
+import { readHistory, watchTimeline } from "../src/paseo/timeline.ts";
 import { createShell } from "../src/shell.ts";
 import { Transcript } from "../src/transcript.ts";
 import { readSettings } from "../src/preferences.ts";

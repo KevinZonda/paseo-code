@@ -1,3 +1,4 @@
+import { remote } from "./remote.ts";
 import assert from "node:assert/strict";
 import { existsSync } from "node:fs";
 import { setImmediate } from "node:timers/promises";
@@ -52,7 +53,7 @@ test("shell runs once on the active host after explicit confirmation, sanitizes 
   const { ctx, key, visible, panel } = fixture();
   const calls: string[] = [];
   let marker = "";
-  ctx.host = {
+  ctx.host = remote({
     daemon: {
       async createTerminal(
         cwd: string,
@@ -81,7 +82,7 @@ test("shell runs once on the active host after explicit confirmation, sanitizes 
         return { success: true };
       },
     },
-  } as unknown as FeatureContext["host"];
+  });
   await shell(ctx, "git status");
   assert.match(visible(), /git status/);
   key("\x1b[200~y\x1b[201~");
@@ -107,7 +108,7 @@ test("shell runs once on the active host after explicit confirmation, sanitizes 
 test("an in-flight remote terminal is cleaned up even if dismissed before creation", async () => {
   const { ctx, key, panel } = fixture("C:\\My Project");
   const log: string[] = [];
-  ctx.host = {
+  ctx.host = remote({
     daemon: {
       async createTerminal(
         _cwd: string,
@@ -124,7 +125,7 @@ test("an in-flight remote terminal is cleaned up even if dismissed before creati
         return { success: true };
       },
     },
-  } as unknown as FeatureContext["host"];
+  });
   await shell(ctx, "Get-Location");
   const active = panel();
   key("Y");

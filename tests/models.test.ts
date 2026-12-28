@@ -1,3 +1,4 @@
+import { remote } from "./remote.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Component } from "@moonshot-ai/pi-tui";
@@ -85,7 +86,7 @@ test("live choices use provider metadata and guard writes against a provider swi
     },
     { provider: "codex", id: "hidden", label: "Hidden", isSelectable: false },
   ];
-  ctx.host = {
+  ctx.host = remote({
     sdk: { providers: { listModels: async () => ({ models: modelsList }) } },
     daemon: {
       setAgentThinkingOption: record,
@@ -93,7 +94,7 @@ test("live choices use provider metadata and guard writes against a provider swi
       setAgentMode: record,
       setAgentModel: record,
     },
-  } as unknown as Host;
+  });
   agent.availableModes = [{ id: "ask", label: "Ask" }];
   agent.controls = [{ type: "toggle", key: "plan_mode", label: "Plan" }];
   agent.options = { plan_mode: true };
@@ -116,14 +117,14 @@ test("live choices use provider metadata and guard writes against a provider swi
 test("leaving an exclusive plan mode asks for a replacement instead of granting permissions", async () => {
   const f = fixture();
   const writes: string[] = [];
-  f.ctx.host = {
+  f.ctx.host = remote({
     sdk: {},
     daemon: {
       setAgentMode: async (_id: string, mode: string) => {
         writes.push(mode);
       },
     },
-  } as unknown as Host;
+  });
   f.agent.availableModes = [
     { id: "custom#plan", label: "Plan" },
     { id: "ask", label: "Ask" },
@@ -151,7 +152,7 @@ test("late lookups and stale picker callbacks cannot target a different session"
 test("new session picker handles partial host discovery and skips disabled providers", async () => {
   const f = fixture();
   f.ctx.agent = undefined;
-  f.ctx.host = {
+  f.ctx.host = remote({
     sdk: {
       providers: {
         waitForReady: async () => {
@@ -177,7 +178,7 @@ test("new session picker handles partial host discovery and skips disabled provi
         },
       },
     },
-  } as unknown as Host;
+  });
   await models(f.ctx, "/new", "");
   f.key("\r");
   assert.deepEqual(f.created, [["x/y/z", "/host/project"]]);
@@ -188,12 +189,12 @@ test("provider errors are never shown as successful changes", async () => {
   const messages: string[] = [];
   ctx.notify = (message) => messages.push(message);
   agent.availableModes = [{ id: "default", label: "Default" }];
-  ctx.host = {
+  ctx.host = remote({
     sdk: {},
     daemon: {
       setAgentMode: async () => ({ type: "error", message: "Denied" }),
     },
-  } as unknown as Host;
+  });
   await assert.rejects(models(ctx, "/permission", "default"), /Denied/);
   await assert.rejects(models(ctx, "/plan", "on"));
   assert.deepEqual(messages, []);

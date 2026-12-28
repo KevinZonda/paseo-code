@@ -53,7 +53,7 @@ function time(value: string) {
 }
 
 async function jobs(ctx: FeatureContext, agent: Agent) {
-  const work = ctx.host.sdk?.agents.ref(agent.id).backgroundWork;
+  const work = ctx.host.services?.agents.work(agent.id);
   if (!work && ctx.host.state() !== "demo")
     throw Error(tr("主机不支持后台任务", "Background work unsupported"));
   const rows = work ? await work.list() : demo(agent).jobs;
@@ -111,7 +111,7 @@ function miss(reason: "not_found" | "already_dispatching") {
 }
 
 async function queue(ctx: FeatureContext, agent: Agent) {
-  const remote = ctx.host.sdk?.agents.ref(agent.id).queue;
+  const remote = ctx.host.services?.agents.queue(agent.id);
   if (!remote && ctx.host.state() !== "demo")
     throw Error(tr("主机不支持消息队列", "Message queue unsupported"));
   const rows = remote
@@ -232,12 +232,10 @@ async function usage(ctx: FeatureContext, agent: Agent) {
   ]);
   for (const metric of agent.sessionMetrics ?? [])
     items.push({ label: metric.label, description: metric.value });
-  if (ctx.host.daemon) {
+  if (ctx.host.services) {
     // Only request this session's usage sources; never enumerate other accounts.
     try {
-      const { reports } = await ctx.host.daemon.listUsageReports({
-        agentId: agent.id,
-      });
+      const { reports } = await ctx.host.services.agents.usage(agent.id);
       for (const { sourceLabel, report } of reports) {
         if (report.status !== "available") {
           items.push({
@@ -326,8 +324,8 @@ export async function tasks(ctx: FeatureContext, cmd: string, arg: string) {
       if (!title) return ctx.notify(name(agent));
       if (title.length > 200)
         throw Error(tr("标题最多 200 个字符", "Use at most 200 characters"));
-      if (ctx.host.daemon)
-        await ctx.host.daemon.updateAgent(agent.id, { name: title });
+      if (ctx.host.services)
+        await ctx.host.services.agents.rename(agent.id, title);
       else if (offline) agent.title = title;
       else throw Error(tr("主机不支持重命名", "Rename unsupported"));
       if (ctx.current()) {

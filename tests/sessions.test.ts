@@ -11,7 +11,7 @@ import { SessionStore } from "../src/storage.ts";
 import { parseCli } from "../src/cli.ts";
 import { hostCommand, target, local, workingDirectory } from "../src/hosts.ts";
 import { parseHostTarget } from "@getpaseo/client/node";
-import { ownReply } from "../src/paseo.ts";
+import { ownReply } from "../src/paseo/timeline.ts";
 import type { Listener, Line } from "../src/model.ts";
 import { changedPaths, diffLines } from "../src/git.ts";
 

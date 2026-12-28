@@ -1,3 +1,4 @@
+import { remote } from "./remote.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setImmediate as flush } from "node:timers/promises";
@@ -26,18 +27,20 @@ function fixture(handles?: object, daemon?: object) {
   const notices: string[] = [];
   const errors: unknown[] = [];
   const ctx = {
-    host: {
-      state: () => (handles ? "connected" : "demo"),
-      sdk: handles && {
-        agents: {
-          ref(id: string) {
-            assert.equal(id, agent.id);
-            return handles;
-          },
-        },
-      },
-      daemon,
-    },
+    host:
+      handles || daemon
+        ? remote({
+            sdk: {
+              agents: {
+                ref(id: string) {
+                  assert.equal(id, agent.id);
+                  return handles;
+                },
+              },
+            },
+            daemon,
+          })
+        : { state: () => "demo" },
     agent,
     terminal: { rows: 42 },
     current: () => current,

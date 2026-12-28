@@ -1,7 +1,6 @@
-import type { HostOperations } from "./transport.ts";
+import type { Services } from "./paseo/services.ts";
 import type { SessionStore } from "./storage.ts";
 import type {
-  PaseoApi,
   PaseoAgentPermissionResponse,
   PaseoClient,
   PaseoAgent,
@@ -36,8 +35,7 @@ export type Line = {
 export type Behavior = "queue" | "steer";
 export type Listener = (agents: Agent[]) => void;
 export interface Host {
-  readonly sdk?: PaseoApi;
-  readonly daemon?: HostOperations;
+  readonly services?: Services;
   readonly store?: SessionStore;
   archive?(id: string): Promise<void>;
   archived?(): Promise<Agent[]>;

@@ -90,11 +90,10 @@ export async function sessionsCommand(
     );
   }
   if (cmd === "/compact") {
-    if (host.sdk) {
-      const result = await host.sdk.agents.ref(agent.id).commands();
-      if (result.error) throw Error(result.error);
+    if (host.services) {
+      const commands = await host.services.agents.commands(agent.id);
       if (
-        !result.commands.some(
+        !commands.some(
           (c) => c.kind !== "skill" && c.name.replace(/^\//, "") === "compact",
         )
       )
@@ -110,10 +109,8 @@ export async function sessionsCommand(
 export async function pickDirectory(ctx: FeatureContext, arg: string) {
   const cwd = arg ? hostPath(ctx.cwd, arg) : ctx.cwd;
   const dialect = /^(?:[a-z]:[\\/]|\\\\)/i.test(cwd) ? win32 : posix;
-  const children = ctx.host.daemon
-    ? (await ctx.host.daemon.listDirectory(cwd, ".")).entries
-        .filter((e) => e.kind === "directory")
-        .map((e) => e.name)
+  const children = ctx.host.services
+    ? await ctx.host.services.files.directories(cwd)
     : ["src", "docs"];
   if (!ctx.current()) return;
   if (arg) return ctx.openDirectory(cwd);

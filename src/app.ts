@@ -601,7 +601,7 @@ export class App {
     if (this.stopping.has(agent.id)) return;
     this.stopping.add(agent.id);
     try {
-      if (this.host.daemon) await this.host.daemon.cancelAgent(agent.id);
+      if (this.host.services) await this.host.services.agents.cancel(agent.id);
       else if (this.host.state() === "demo") {
         agent.status = "idle";
         this.display();

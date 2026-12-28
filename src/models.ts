@@ -27,44 +27,21 @@ function demoModels(): Model[] {
 }
 
 async function catalog(ctx: FeatureContext, provider?: string) {
-  const providers = ctx.host.sdk?.providers;
-  if (!providers)
-    return demoModels().filter((m) => !provider || m.provider === provider);
-  if (provider) {
-    const result = await providers.listModels(provider, { cwd: ctx.cwd });
-    if (result.error) throw Error(result.error);
-    return result.models ?? [];
-  }
-  // A slow provider must not hide other providers whose catalogs are ready.
-  const { entries } = await providers
-    .waitForReady({ cwd: ctx.cwd, timeoutMs: 4000 })
-    .catch(async (error) => {
-      if (!ctx.current()) throw error;
-      const snapshot = await providers.snapshot({ cwd: ctx.cwd });
-      if (!snapshot.entries.some((entry) => entry.status === "ready"))
-        throw error;
-      return snapshot;
-    });
-  return entries
-    .filter((entry) => entry.enabled !== false && entry.status === "ready")
-    .flatMap((entry) => entry.models ?? []);
+  return ctx.host.services
+    ? ctx.host.services.providers.catalog(ctx.cwd, ctx.current, provider)
+    : demoModels().filter((m) => !provider || m.provider === provider);
 }
-
 async function permissionModes(
   ctx: FeatureContext,
   agent: Agent,
 ): Promise<Mode[]> {
   if (agent.availableModes?.length) return agent.availableModes;
-  if (!ctx.host.sdk)
+  if (!ctx.host.services)
     return [
       { id: "default", label: tr("默认", "Default") },
       { id: "read-only", label: tr("只读", "Read only") },
     ];
-  const result = await ctx.host.sdk.providers.listModes(agent.provider, {
-    cwd: agent.cwd,
-  });
-  if (result.error) throw Error(result.error);
-  return result.modes ?? [];
+  return ctx.host.services.providers.modes(agent);
 }
 
 // Provider changes must target the same session and provider that supplied the choices.
@@ -75,39 +52,16 @@ async function change(
   value: string,
 ) {
   if (!ctx.current()) return;
-  const { daemon, sdk } = ctx.host;
-  const guard = { expectedProvider: agent.provider };
-  let notice;
-  if (daemon) {
-    switch (key) {
-      case "model":
-        await daemon.setAgentModel(agent.id, value, guard);
-        break;
-      case "effort":
-        notice = await daemon.setAgentThinkingOption(agent.id, value, guard);
-        break;
-      case "permission":
-        notice = await daemon.setAgentMode(agent.id, value, guard);
-        break;
-      case "plan":
-        notice = await daemon.setAgentOptions(
-          agent.id,
-          { plan_mode: value === "on" },
-          guard,
-        );
-        break;
-    }
-    if (notice?.type === "error") throw Error(notice.message);
-  } else if (!sdk) {
+  let message;
+  if (ctx.host.services)
+    message = await ctx.host.services.providers.change(agent, key, value);
+  else {
     if (key === "model") agent.model = value;
     if (key === "effort") agent.thinkingOptionId = value;
     if (key === "permission") agent.currentModeId = value;
     if (key === "plan")
       agent.options = { ...agent.options, plan_mode: value === "on" };
-  } else
-    throw Error(
-      tr("主机不支持切换设置", "Host does not support changing settings"),
-    );
+  }
   if (ctx.current()) {
     if (key === "model") ctx.remember?.(agent.provider + "/" + value);
     ctx.refresh();
@@ -117,7 +71,7 @@ async function change(
       permission: tr("权限模式", "Permission mode"),
       plan: tr("计划模式", "Plan mode"),
     }[key];
-    ctx.notify(flat(notice?.message || label + " · " + value));
+    ctx.notify(flat(message || label + " · " + value));
   }
 }
 
@@ -205,7 +159,7 @@ async function plan(ctx: FeatureContext, agent: Agent, arg: string) {
     control ||
     feature ||
     typeof agent.options?.plan_mode === "boolean" ||
-    !ctx.host.sdk
+    !ctx.host.services
   ) {
     const active =
       agent.options?.plan_mode ?? feature?.value ?? control?.defaultValue;

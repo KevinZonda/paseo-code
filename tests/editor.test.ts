@@ -1,3 +1,4 @@
+import { remote } from "./remote.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { SessionCompletions } from "../src/editor.ts";
@@ -20,17 +21,23 @@ type Files = HostOperations["getDirectorySuggestions"];
 type Commands = (id: string) => Promise<PaseoAgentCommandsResult["commands"]>;
 
 function fixture(files?: Files, commands?: Commands) {
-  const host = {
-    state: () => "connected",
-    daemon: files && { getDirectorySuggestions: files },
-    sdk: commands && {
-      agents: {
-        ref: (id: string) => ({
-          commands: async () => ({ commands: await commands(id), error: null }),
-        }),
-      },
-    },
-  } as Host;
+  const host =
+    !files && !commands
+      ? ({ state: () => "connected" } as Host)
+      : remote({
+          state: () => "connected",
+          daemon: files && { getDirectorySuggestions: files },
+          sdk: commands && {
+            agents: {
+              ref: (id: string) => ({
+                commands: async () => ({
+                  commands: await commands(id),
+                  error: null,
+                }),
+              }),
+            },
+          },
+        });
   return new SessionCompletions(host, agent);
 }
 

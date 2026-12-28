@@ -245,7 +245,7 @@ class ShellPanel extends FramedScrollViewer {
     if (!id) return;
     this.terminalId = undefined;
     try {
-      const result = await this.ctx.host.daemon!.killTerminal(id);
+      const result = await this.ctx.host.services!.terminals.kill(id);
       if (!result.success)
         throw Error(
           tr(
@@ -261,8 +261,8 @@ class ShellPanel extends FramedScrollViewer {
     const { host, cwd, agent, ui } = this.ctx;
     const { signal } = this.controller;
     try {
-      const daemon = host.daemon;
-      if (!daemon) {
+      const terminals = host.services?.terminals;
+      if (!terminals) {
         if (host.state() !== "demo")
           throw Error(
             tr("主机不支持终端", "This host does not support terminals"),
@@ -276,25 +276,17 @@ class ShellPanel extends FramedScrollViewer {
         return;
       }
       const marker = "ptui-" + randomUUID() + "-";
-      const { terminal, error } = await daemon.createTerminal(
-        cwd,
-        "ptui",
-        undefined,
-        {
-          workspaceId: agent?.workspaceId,
-          ...launchSpec(this.windows, this.command, marker),
-          size: { rows: 30, cols: 120 },
-        },
-      );
+      const { terminal, error } = await terminals.start(cwd, {
+        workspaceId: agent?.workspaceId,
+        ...launchSpec(this.windows, this.command, marker),
+        size: { rows: 30, cols: 120 },
+      });
       if (!terminal)
         throw Error(error || tr("创建终端失败", "Could not create terminal"));
       this.terminalId = terminal.id;
       const until = Date.now() + 300000;
       while (!signal.aborted && this.ctx.current()) {
-        const page = await daemon.captureTerminal(terminal.id, {
-          start: -500,
-          stripAnsi: true,
-        });
+        const page = await terminals.capture(terminal.id);
         if (signal.aborted || !this.ctx.current()) return;
         if (!page.totalLines)
           throw Error(

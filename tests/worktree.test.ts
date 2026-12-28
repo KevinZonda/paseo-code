@@ -1,3 +1,4 @@
+import { remote } from "./remote.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate } from "node:timers/promises";
@@ -31,7 +32,7 @@ test("worktree refs support named branches, tags, hashes and generated names", (
 
 function fakeHost() {
   const calls: unknown[] = [];
-  const host = {
+  const host = remote({
     daemon: {
       async listCheckoutWorktrees(cwd: string) {
         calls.push(cwd);
@@ -62,7 +63,7 @@ function fakeHost() {
         },
       },
     },
-  } as unknown as Host;
+  });
   return { calls, host };
 }
 

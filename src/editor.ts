@@ -32,15 +32,9 @@ function fileSuggestions(host?: Host, agent?: Agent): MentionFileSuggest {
   return async function* (query, { signal }) {
     if (!agent?.cwd || !host || signal.aborted) return;
     let items: MentionFileCandidate[];
-    if (host.daemon) {
+    if (host.services) {
       const response = await cancellable(
-        host.daemon.getDirectorySuggestions({
-          cwd: agent.cwd,
-          query,
-          includeFiles: true,
-          includeDirectories: true,
-          limit: 50,
-        }),
+        host.services.files.suggest(agent.cwd, query),
         signal,
       );
       if (!response || response.error) return;
@@ -68,7 +62,7 @@ async function providerCommands(
   host: Host,
   agent: Agent,
 ): Promise<SlashAutocompleteCommand[]> {
-  if (!host.sdk)
+  if (!host.services)
     return host.state() === "demo"
       ? [
           {
@@ -82,8 +76,7 @@ async function providerCommands(
           },
         ]
       : [];
-  const { commands, error } = await host.sdk.agents.ref(agent.id).commands();
-  if (error) throw Error(error);
+  const commands = await host.services.agents.commands(agent.id);
   return commands.map((command) => ({
     name: command.name.replace(/^\//, ""),
     description: flat(command.description),

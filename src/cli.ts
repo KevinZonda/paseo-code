@@ -216,7 +216,7 @@ export function findSession(agents: Agent[], launch: Launch) {
 }
 
 export async function runPrompt(
-  host: Pick<Host, "create" | "run" | "sdk" | "daemon"> &
+  host: Pick<Host, "create" | "run" | "services"> &
     Partial<Pick<Host, "state">>,
   agents: Agent[],
   launch: Launch,
@@ -253,7 +253,7 @@ export async function runPrompt(
   return emit
     ? streamPrompt(
         id,
-        host.sdk?.agents.ref(id).timeline,
+        host.services?.agents.timeline(id),
         run,
         emit,
         messageId,

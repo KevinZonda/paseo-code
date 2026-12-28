@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setTimeout as wait } from "node:timers/promises";
-import { watchTimeline } from "../src/paseo.ts";
+import { watchTimeline } from "../src/paseo/timeline.ts";
 
 type Timeline = Parameters<typeof watchTimeline>[0];
 
