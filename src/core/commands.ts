@@ -50,6 +50,11 @@ const definitions = {
   refresh: { zh: "刷新时间线", en: "Refresh the timeline", exact: true },
   quit: { zh: "退出", en: "Quit", exact: true, recovery: "host" },
   model: { zh: "选择模型", en: "Choose a model" },
+  provider: {
+    zh: "选择服务提供方和模型",
+    en: "Choose a provider and model",
+    usage: "[name]",
+  },
   effort: { zh: "调整推理强度", en: "Adjust reasoning effort" },
   permission: { zh: "权限模式", en: "Choose a permission mode" },
   plan: { zh: "计划模式", en: "Plan mode" },

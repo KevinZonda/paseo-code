@@ -28,13 +28,20 @@ test("escaped commands, provider commands, and shell requests retain their desti
   for (const [input, text] of [
     ["//new", "/new"],
     ["!!echo", "!echo"],
-    ["/provider cmd", "/provider cmd"],
+    ["//provider cmd", "/provider cmd"],
+    ["/provider-command", "/provider-command"],
   ])
     assert.deepEqual(parseInput(input), {
       kind: "message",
       text,
       mode: "queue",
     });
+  assert.deepEqual(parseInput("/provider claude"), {
+    kind: "command",
+    name: "provider",
+    arg: "claude",
+    recovery: undefined,
+  });
   assert.deepEqual(parseInput("!git status"), {
     kind: "shell",
     text: "git status",

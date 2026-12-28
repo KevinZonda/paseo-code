@@ -8,6 +8,7 @@ import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
 import { DemoHost, demoCwd } from "../src/paseo/demo.ts";
 import { PaseoHost } from "../src/paseo/client.ts";
+import { Session } from "../src/core/session.ts";
 import { SessionStore } from "../src/core/storage.ts";
 import { parseCli } from "../src/cli/args.ts";
 import { hostCommand, target, local, workingDirectory } from "../src/cli/hosts.ts";
@@ -215,6 +216,39 @@ test("title, model, effort and permissions follow the draft until its first mess
   } finally {
     await f.app.stop();
   }
+});
+
+test("a pending provider switch follows its session and retries the same prompt with images", async (t) => {
+  const host = new PaseoHost("ws://127.0.0.1:6767/ws");
+  t.after(() => host.close());
+  const send = t.mock.method(host, "send", async () => {});
+  const change = t.mock.method(host.daemon, "switchAgentProvider", async () => {
+    if (!change.mock.callCount()) throw Error("Denied");
+    return { deliveryStatus: "queued" as const };
+  });
+  const session = new Session(host);
+  const target = { provider: "claude", model: "sonnet" };
+  const images = [{ data: "aQ==", mimeType: "image/png" as const }];
+  const base = {
+    cwd: "/work", title: "Test", provider: "codex", model: "test",
+    status: "running" as const, updatedAt: new Date().toISOString(), pendingPermissions: [],
+  };
+  session.update([{ ...base, id: "one" }, { ...base, id: "two" }]);
+  session.select("one", base.cwd);
+  session.setPendingSwitch(target);
+  await session.sendCommand("one", "/compact");
+  session.select("two", base.cwd);
+  await session.send("two", "other", [], "queue");
+  assert.equal(send.mock.callCount(), 2);
+  session.select("one", base.cwd);
+  await assert.rejects(session.send("one", "review", images, "queue"), /Denied/);
+  assert.deepEqual(session.pendingSwitch, target);
+  await session.send("one", "review", images, "queue");
+  assert.equal(session.pendingSwitch, undefined);
+  assert.deepEqual(change.mock.calls[1].arguments, [
+    "one", { ...target, text: "review", images, activeTurnBehavior: "queue" },
+  ]);
+  assert.equal(send.mock.callCount(), 2);
 });
 
 test("Paseo receives the first message and presets in one create request", async (t) => {

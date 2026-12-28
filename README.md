@@ -141,7 +141,8 @@ To run a non-interactive shell command on the host, enter `!git status` and revi
 | Browse sessions | **F3** or `/resume` · `/find query` matches a title, path, or ID |
 | Open a local draft | `/new` returns to the current directory’s draft · `/new provider/model [host directory]` sets the model and directory |
 | View or rename the session | `/title` or `/title Login fix` |
-| Adjust the agent | `/model` selects a model · `/effort` changes reasoning effort · `/permission` changes permissions · `/plan` toggles plan mode |
+| Choose a model | `/model` opens **All** in a draft and the current provider in an existing session. Use **←** and **→** to switch tabs. `/provider [name]` starts with a provider. |
+| Adjust the agent | `/effort` changes reasoning effort · `/permission` changes permissions · `/plan` toggles plan mode |
 | Check session details | `/status` and `/usage` |
 | Read earlier messages | Scroll up to load history · **PgUp** / **PgDn** scroll · `/refresh` reloads the timeline |
 | Search the conversation | **Ctrl+F** searches loaded text · `/search query` loads earlier messages before searching |
@@ -177,6 +178,8 @@ On a connected host, text drafts and up to 100 prompt history entries per sessio
 Use your terminal's paste shortcut for text. **Ctrl+C** copies selected text first. When idle, it clears the current draft and its attachments. With an empty input, press **Ctrl+C** twice to quit. Clipboard actions in the demo still use your local clipboard.
 
 Before you send the first message, use `/title`, `/model`, `/effort` and `/permission` to set the title, model, reasoning effort and permissions. If you omit the title, the host can derive it from your first message. Press **Tab** to visit an existing session and **Shift+Tab** to return to the draft.
+
+In an existing session, choosing a model from another provider switches providers with your next message. The host must support provider switching. To cancel a pending switch, use `/model` to select the current model again.
 
 When you quit, the terminal shows a random farewell. If the selected session exists on the host, you also get a resume command such as `pcode -r <id>`. The command includes the saved host name if you used one. For a direct `--url` connection, replace `<URL>` with the original address. Demo sessions expire on exit.
 

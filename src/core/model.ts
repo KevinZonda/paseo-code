@@ -39,6 +39,10 @@ export type Line = {
   text: string;
 };
 export type Behavior = "queue" | "steer";
+export interface ProviderTarget {
+  provider: string;
+  model: string;
+}
 export type Listener = (agents: Agent[]) => void;
 export interface Host {
   readonly services?: Services;
@@ -67,6 +71,13 @@ export interface Host {
     text: string,
     images: Photo[],
     mode: Behavior,
+  ): Promise<void>;
+  switchProvider?(
+    id: string,
+    target: ProviderTarget,
+    text: string,
+    images: Photo[],
+    running: boolean,
   ): Promise<void>;
   run(
     id: string,

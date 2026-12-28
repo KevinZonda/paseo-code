@@ -1,5 +1,6 @@
 import type { PaseoProviderModelsResult } from "@getpaseo/client";
-import { ModelSelectorComponent } from "#/tui/components/dialogs/model-selector";
+import { Key, matchesKey } from "@moonshot-ai/pi-tui";
+import { TabbedModelSelectorComponent } from "#/tui/components/dialogs/tabbed-model-selector";
 import type { FeatureContext } from "./feature.ts";
 import { ChoicePickerComponent } from "../ui/kimi.ts";
 import { tr } from "../core/locale.ts";
@@ -8,6 +9,15 @@ import { permissionModes, type PermissionMode } from "../core/permissions.ts";
 import { flat } from "../ui/view.ts";
 
 type Model = NonNullable<PaseoProviderModelsResult["models"]>[number];
+
+class ModelPicker extends TabbedModelSelectorComponent {
+  override handleInput(data: string) {
+    if (matchesKey(data, Key.left)) return super.handleInput("\x1b[Z");
+    if (matchesKey(data, Key.right)) return super.handleInput("\t");
+    super.handleInput(data);
+  }
+}
+
 type Choice = Pick<
   PermissionMode,
   "id" | "label" | "description" | "isUnattended"
@@ -202,7 +212,8 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
     if (!agent) throw Error(tr("请先开始会话", "Start a session first"));
     return plan(ctx, agent, arg);
   }
-  const creating = cmd === "/new" || (!!preset && cmd === "/model");
+  const creating =
+    cmd === "/new" || (!!preset && (cmd === "/model" || cmd === "/provider"));
   if (!creating && !provider)
     throw Error(
       tr("请先用 /model 选择模型", "Select a model with /model first"),
@@ -218,7 +229,11 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
       arg,
     );
 
-  const all = await catalog(ctx, creating ? undefined : provider);
+  const localLookup =
+    cmd === "/effort" ||
+    (cmd === "/model" && !!arg &&
+      (!arg.includes("/") || arg.startsWith(provider + "/")));
+  const all = await catalog(ctx, localLookup ? provider : undefined);
   if (!ctx.current()) return;
   const id = modelId(agent) ?? draftModel?.slice(draftModel.indexOf("/") + 1);
   const current = all.find(
@@ -243,12 +258,7 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
     );
   }
 
-  const options = all.filter(
-    (m) =>
-      m.isSelectable !== false &&
-      !!m.id &&
-      (creating || m.provider === agent?.provider),
-  );
+  const options = all.filter((m) => m.isSelectable !== false && !!m.id);
   if (!options.length)
     throw Error(
       tr(
@@ -261,10 +271,19 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
     const model = options.find((m) => alias(m) === value);
     if (!model || !ctx.current()) return;
     if (creating) return ctx.selectModel(value, ctx.cwd);
-    if (agent) await change(ctx, agent, "model", model.id);
+    if (!agent) return;
+    if (model.provider !== agent.provider) {
+      if (!ctx.setPendingSwitch)
+        throw Error(tr("无法切换服务提供方", "Cannot switch providers"));
+      return ctx.setPendingSwitch({ provider: model.provider, model: model.id });
+    }
+    if (!ctx.pendingSwitch || model !== current)
+      await change(ctx, agent, "model", model.id);
+    if (ctx.current()) ctx.setPendingSwitch?.();
   };
-  if (arg) {
-    const match = options.find((m) => m.id === arg || alias(m) === arg);
+  if (arg && cmd === "/model") {
+    const match =
+      options.find((m) => alias(m) === arg) ?? options.find((m) => m.id === arg);
     if (!match)
       throw Error(
         tr(
@@ -275,27 +294,55 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
     return apply(alias(match));
   }
   const select = selected(ctx, apply);
+  const pending = ctx.pendingSwitch;
+  const initialProvider = pending?.provider ?? provider;
+  const providers = [...new Set(options.map((m) => m.provider))];
+  const showModels = (tab?: string) => {
+    if (tab && !providers.includes(tab))
+      throw Error(tr("找不到服务提供方 ", "Unknown provider ") + flat(tab));
+    ctx.show(
+      new ModelPicker({
+        title: creating
+          ? tr("新建会话 · 选择模型", "New session · Choose model")
+          : tr("切换模型", "Switch model"),
+        models: Object.fromEntries(
+          options.map((m) => [
+            alias(m),
+            {
+              model: flat(m.id),
+              displayName: flat(m.label || m.id),
+              provider: flat(m.provider),
+            },
+          ]),
+        ),
+        initialTabId: tab ? flat(tab) : undefined,
+        currentValue: current ? alias(current) : "",
+        selectedValue: pending ? pending.provider + "/" + pending.model : undefined,
+        currentThinkingEffort: "off",
+        thinkingControl: false,
+        layout: { maxBodyRows: Math.max(2, ctx.terminal.rows - 14) },
+        onSelect: ({ alias }) => select(alias),
+        onCancel: () => ctx.show(),
+      }),
+    );
+  };
+  if (cmd !== "/provider") {
+    const tab =
+      !creating && initialProvider && providers.includes(initialProvider)
+        ? initialProvider
+        : undefined;
+    return showModels(tab);
+  }
+  if (arg) return showModels(arg);
   ctx.show(
-    new ModelSelectorComponent({
-      title: creating
-        ? tr("新建会话 · 选择模型", "New session · Choose model")
-        : tr("切换模型", "Switch model"),
-      models: Object.fromEntries(
-        options.map((m) => [
-          alias(m),
-          {
-            model: flat(m.id),
-            displayName: flat(m.label || m.id),
-            provider: flat(m.provider),
-          },
-        ]),
-      ),
-      currentValue: current ? alias(current) : "",
-      currentThinkingEffort: "off",
-      thinkingControl: false,
-      searchable: true,
-      layout: { maxBodyRows: Math.max(2, ctx.terminal.rows - 12) },
-      onSelect: ({ alias }) => select(alias),
+    new ChoicePickerComponent({
+      title: tr("选择服务提供方", "Choose a provider"),
+      currentValue: initialProvider,
+      options: providers.map((value) => ({ value, label: flat(value) })),
+      pageSize: Math.max(2, Math.min(8, Math.floor((ctx.terminal.rows - 10) / 2))),
+      onSelect: (value) => {
+        if (ctx.current()) showModels(value);
+      },
       onCancel: () => ctx.show(),
     }),
   );

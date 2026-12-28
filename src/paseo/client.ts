@@ -15,6 +15,7 @@ import type {
   Line,
   Listener,
   Photo,
+  ProviderTarget,
 } from "../core/model.ts";
 import { tr } from "../core/locale.ts";
 
@@ -185,6 +186,20 @@ export class PaseoHost implements Host {
       reader();
       if (this.readers.get(id) === reader) this.readers.delete(id);
     };
+  }
+  async switchProvider(
+    id: string,
+    target: ProviderTarget,
+    text: string,
+    images: Photo[],
+    running: boolean,
+  ) {
+    await this.daemon.switchAgentProvider(id, {
+      ...target,
+      text,
+      ...(images.length ? { images } : {}),
+      ...(running ? { activeTurnBehavior: "queue" } : {}),
+    });
   }
   async send(id: string, text: string, images: Photo[], mode: Behavior) {
     await this.sdk.agents.ref(id).send(text, {

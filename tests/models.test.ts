@@ -70,6 +70,36 @@ test("Kimi selector chooses a model in the host directory and switches the activ
   assert.equal(f.agent.options?.plan_mode, true);
 });
 
+test("the draft picker starts on All and keeps the preselected model highlighted", async () => {
+  const f = fixture();
+  f.ctx.agent = undefined;
+  f.ctx.preset = { cwd: f.ctx.cwd, model: "claude/opus" };
+  await models(f.ctx, "/model", "");
+  assert.match(f.panel!.render(100).join("\n"), /GPT-5.5/);
+  f.key("\r");
+  assert.deepEqual(f.created, [["claude/opus", f.ctx.cwd]]);
+});
+
+test("/provider selects a provider before a model and supports a direct name", async () => {
+  const f = fixture();
+  f.ctx.agent = undefined;
+  f.ctx.preset = { cwd: f.ctx.cwd, model: "codex/gpt-5.5" };
+  await models(f.ctx, "/provider", "");
+  f.key("\x1b[B");
+  f.key("\r");
+  assert.match(f.panel!.render(100).join("\n"), /Sonnet/);
+  assert.equal(f.created.length, 0);
+  f.key("\r");
+  await models(f.ctx, "/provider", "claude");
+  f.key("\x1b[B");
+  f.key("\r");
+  assert.deepEqual(f.created, [
+    ["claude/sonnet", f.ctx.cwd],
+    ["claude/opus", f.ctx.cwd],
+  ]);
+  await assert.rejects(models(f.ctx, "/provider", "missing"));
+});
+
 test("live choices use provider metadata and guard writes against a provider switch", async () => {
   const { ctx, agent } = fixture();
   const actions: unknown[][] = [];

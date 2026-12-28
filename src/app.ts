@@ -322,7 +322,12 @@ export class App {
       : "";
 
     const { footer } = this.state;
-    footer.setTransientHint(this.notice ? flat(this.notice) : null);
+    const target = this.session.pendingSwitch;
+    const switchHint = target
+      ? tr("下条消息切换到 ", "Next message switches to ") +
+        target.provider + " / " + target.model
+      : "";
+    footer.setTransientHint(flat(this.notice || switchHint) || null);
     const override = this.showingHelp
       ? tr("Esc 返回对话", "Esc to return")
       : this.session.blockedReason;
@@ -735,7 +740,15 @@ export class App {
       host: this.host,
       agent: this.active,
       preset: this.preset,
-      send: (id, text) => this.session.send(id, text, [], "queue"),
+      pendingSwitch: this.session.pendingSwitch,
+      setPendingSwitch: (target) => {
+        if (!current()) return;
+        this.session.setPendingSwitch(target);
+        this.notice = "";
+        this.refreshHint();
+        this.ui.requestRender();
+      },
+      send: (id, text) => this.session.sendCommand(id, text),
       cwd: this.cwd,
       rows: this.rows,
       ui: this.ui,
@@ -943,6 +956,7 @@ export class App {
         return;
       }
       this.ui.requestRender();
+      const target = this.session.pendingSwitch;
       await this.session.send(
         id,
         text,
@@ -950,6 +964,7 @@ export class App {
         mode,
       );
       this.drafts.clearImages(d);
+      if (target) this.remember(target.provider + "/" + target.model);
       if (id === this.id) this.ui.scrollToBottom();
     } catch (e) {
       if (!["/copy", "/code"].includes(raw)) d.editor.setText(input);
@@ -993,10 +1008,13 @@ export class App {
     await this.host.connect((agents) => {
       if (this.stopped) return;
       if (this.session.ready) notifyChanges(this.state, this.agents, agents);
+      const provider = this.active?.provider;
       const change = this.session.update(agents);
       this.approvals.reconcile(agents);
       if (!this.session.ready) return;
-      if (change === "arrived") {
+      const switched = provider && this.active && this.active.provider !== provider;
+      if (change === "arrived" || switched) {
+        if (switched && this.yoloSession?.id === this.id) this.yoloSession = undefined;
         configureEditor(this.editor, this.host, this.active);
       } else if (change === "removed") {
         this.unsubscribe?.();

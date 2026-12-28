@@ -862,7 +862,32 @@ test("Ctrl+S steers the draft, and ! opens a separate shell confirmation", async
   }
 });
 
-test("/new opens a local draft and /model opens its picker", async (t) => {
+test("provider tabs preview a switch until the next message is sent", async () => {
+  const { app, key, paste, host, view } = await fixture();
+  try {
+    paste("/model");
+    key("\r");
+    await view(/← → 切换服务提供方/);
+    key("\x1b[C");
+    await view(/Sonnet/);
+    key("\x1b[D");
+    await view(/GPT-5.4/);
+    key("\x1b[C");
+    key("\r");
+    await view(/下条消息切换到 claude \/ sonnet/);
+    assert.equal(host.sent.length, 0);
+    paste("hello");
+    key("\r");
+    await view(/claude \/ sonnet/);
+    assert.equal(host.sent.length, 1);
+    assert.equal(host.sent[0].text, "hello");
+    assert.equal(host.sent[0].id, "1");
+  } finally {
+    await app.stop();
+  }
+});
+
+test("/new opens a local draft and /model starts on All with provider tabs", async (t) => {
   const { app, key, paste, host, view } = await fixture();
   const create = t.mock.method(host, "create");
   try {
@@ -871,9 +896,18 @@ test("/new opens a local draft and /model opens its picker", async (t) => {
     assert.match(await view(), /输入消息即可新建会话/);
     paste("/model");
     key("\r");
-    assert.match(await view(), /选择模型/);
+    const all = await view(/选择模型/);
+    assert.match(all, /全部.*codex.*claude/);
+    assert.match(all, /GPT-5.5/);
+    assert.match(all, /Sonnet/);
+    key("\x1b[C");
+    assert.doesNotMatch(await view(), /Sonnet/);
+    key("\x1b[D");
+    assert.match(await view(), /Sonnet/);
+    key("\x1b[D");
+    assert.doesNotMatch(await view(), /GPT-5.5/);
     key("\r");
-    assert.match(await view(), /新会话/);
+    assert.match(await view(), /claude \/ sonnet/);
     assert.equal(host.sent.length, 0);
     assert.equal(create.mock.callCount(), 0);
   } finally {

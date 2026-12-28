@@ -6,6 +6,7 @@ import type {
   Listener,
   Photo,
   Behavior,
+  ProviderTarget,
 } from "../core/model.ts";
 
 export const demoCwd = "~/BetterPaseo/paseo-code";
@@ -86,6 +87,26 @@ export class DemoHost implements Host {
     return () => {
       this.watchers.delete(id);
     };
+  }
+  async switchProvider(
+    id: string,
+    target: ProviderTarget,
+    text: string,
+    images: Photo[],
+  ) {
+    await this.send(id, text, images, "queue");
+    const index = this.agents.findIndex((a) => a.id === id);
+    const agent = this.agents[index];
+    this.agents[index] = {
+      ...agent,
+      ...target,
+      runtimeInfo: undefined,
+      thinkingOptionId: undefined,
+      effectiveThinkingOptionId: undefined,
+      currentModeId: undefined,
+      options: undefined,
+    };
+    this.list([...this.agents]);
   }
   async send(id: string, text: string, images: Photo[], mode: Behavior) {
     const rows = this.history.get(id)!;

@@ -1,4 +1,4 @@
-import type { Agent, Behavior, Host, Photo } from "./model.ts";
+import type { Agent, Behavior, Host, Photo, ProviderTarget } from "./model.ts";
 import { tr } from "./locale.ts";
 
 type Selection =
@@ -17,7 +17,22 @@ export type SessionState =
 export class Session {
   private state: SessionState = { kind: "loading" };
   private catalog: Agent[] = [];
-  constructor(private host: Pick<Host, "state" | "send">) {}
+  private switches = new Map<string, { from: string; target: ProviderTarget }>();
+  constructor(private host: Pick<Host, "state" | "send" | "switchProvider">) {}
+  get pendingSwitch() {
+    return this.switches.get(this.id)?.target;
+  }
+  setPendingSwitch(target?: ProviderTarget) {
+    if (!target) {
+      this.switches.delete(this.id);
+      return;
+    }
+    if (!this.active || !this.host.switchProvider)
+      throw Error(
+        tr("当前主机不支持切换服务提供方", "This host cannot switch providers"),
+      );
+    this.switches.set(this.id, { from: this.active.provider, target });
+  }
   get kind() {
     return this.state.kind;
   }
@@ -107,17 +122,43 @@ export class Session {
   }
   // Creation already submitted the first prompt. Wait for the catalog before
   // allowing any follow-up to target the new ID.
-  async send(id: string, text: string, images: Photo[], mode: Behavior) {
+  private sendingAgent(id: string) {
     const blocked = this.blockedReason;
     if (blocked) throw Error(blocked);
-    if (!id || id !== this.id || this.kind !== "active")
+    if (!id || id !== this.id || this.kind !== "active" || !this.active)
       throw Error(
         tr("会话尚未就绪，请稍后重试", "Session is not ready. Try again."),
       );
-    await this.host.send(id, text, images, mode);
+    return this.active;
+  }
+  async sendCommand(id: string, text: string) {
+    this.sendingAgent(id);
+    await this.host.send(id, text, [], "queue");
+  }
+  async send(id: string, text: string, images: Photo[], mode: Behavior) {
+    const agent = this.sendingAgent(id);
+    const pending = this.switches.get(id);
+    if (!pending) return this.host.send(id, text, images, mode);
+    if (agent.provider !== pending.from)
+      throw Error(
+        tr("服务提供方已变化，请用 /model 重新选择", "Provider changed. Select again with /model."),
+      );
+    if (mode === "steer")
+      throw Error(
+        tr("切换服务提供方时请直接发送消息", "Send a regular message to switch providers."),
+      );
+    await this.host.switchProvider!(
+      id,
+      pending.target,
+      text,
+      images,
+      agent.status === "running",
+    );
+    if (this.switches.get(id) === pending) this.switches.delete(id);
   }
   close() {
     this.state = { kind: "closed" };
     this.catalog = [];
+    this.switches.clear();
   }
 }

@@ -11,6 +11,7 @@ import { tr } from "../core/locale.ts";
 type Feature = (ctx: FeatureContext, cmd: string, arg: string) => Promise<void>;
 const features = {
   model: models,
+  provider: models,
   effort: models,
   permission: models,
   plan: models,

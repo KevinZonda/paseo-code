@@ -1,5 +1,5 @@
 import type { Component, Terminal, TuiDomScreen } from "@moonshot-ai/pi-tui";
-import type { Agent, Host, Line } from "../core/model.ts";
+import type { Agent, Host, Line, ProviderTarget } from "../core/model.ts";
 import type { SessionPreset } from "../core/drafts.ts";
 import type { Composer } from "../ui/kimi.ts";
 
@@ -9,6 +9,8 @@ export interface FeatureContext {
   send(id: string, text: string): Promise<void>;
   agent?: Agent;
   preset?: SessionPreset;
+  pendingSwitch?: ProviderTarget;
+  setPendingSwitch?(target?: ProviderTarget): void;
   cwd: string;
   rows: Line[];
   terminal: Terminal;
