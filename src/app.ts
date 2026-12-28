@@ -30,6 +30,7 @@ import {
   errorText,
   lastReply,
   lastCode,
+  type Agent,
   type Host,
   type Line,
 } from "./core/model.ts";
@@ -440,7 +441,14 @@ export class App {
     this.refreshDock();
     this.ui.requestRender();
   }
-  private select(id: string, force = false, pickSession = false) {
+  private async enableLaunchYolo(agent: Agent) {
+    const mode = await enableYolo(this.host, agent, () =>
+      this.stopped ? undefined : this.agents.find((a) => a.id === agent.id),
+    );
+    this.yoloSession = { id: agent.id, mode };
+  }
+
+  private select(id: string, force = false) {
     if (this.stopped || (!force && id === this.id)) return;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
@@ -460,7 +468,6 @@ export class App {
       ? waiting(tr("正在载入时间线…", "Loading conversation…"))
       : blank;
     this.showPanel();
-    if (pickSession) this.browser.show(this.context());
     this.display();
     if (!this.approvals.request) this.ui.scrollToBottom();
     if (id)
@@ -939,13 +946,8 @@ export class App {
       launch && !pickSession && !existing
         ? launchModel(launch, process.env.PASEO_MODEL || this.lastModel, latest)
         : undefined;
-    this.pendingYolo = !!launch?.yolo && !existing;
-    if (launch?.yolo && existing) {
-      const mode = await enableYolo(this.host, existing, () =>
-        this.stopped ? undefined : this.agents.find((a) => a.id === existing.id),
-      );
-      this.yoloSession = { id: existing.id, mode };
-    }
+    this.pendingYolo = !!launch?.yolo && !existing && !pickSession;
+    if (launch?.yolo && existing) await this.enableLaunchYolo(existing);
     const id =
       launch && model
         ? await this.createSession(model, launch.cwd, () => !this.stopped)
@@ -953,7 +955,17 @@ export class App {
     if (this.stopped) return;
     // The create response and the catalog update may arrive in either order.
     if (launch?.model) this.remember(launch.model);
-    this.select(id ?? "", true, pickSession);
+    this.select(id ?? "", true);
+    if (pickSession) {
+      const ctx = this.context();
+      this.browser.pick(ctx, (agent) => {
+        if (!launch.yolo) return this.select(agent.id);
+        return ctx.selectAfter(async () => {
+          await this.enableLaunchYolo(agent);
+          return agent.id;
+        }).catch(ctx.error);
+      });
+    }
     if (!pickSession && launch?.worktree !== undefined && !id)
       await models(this.context(), "/new", "").catch(this.error);
   }

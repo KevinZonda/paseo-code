@@ -723,6 +723,8 @@ test("open a new session using the model picker without sending any messages", a
 test("startup session picker and CLI model selection work in the terminal", async () => {
   const picker = await fixture({ cwd: "/unknown", session: "" });
   try {
+    assert.doesNotMatch(await picker.view(), /离线草稿/);
+    picker.key("\x01");
     assert.match(await picker.view(), /离线草稿/);
     picker.key("\x1b");
     assert.match(await picker.view(), /\/unknown/);

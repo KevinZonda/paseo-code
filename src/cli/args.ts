@@ -20,7 +20,8 @@ export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
   [directory]          Open a path relative to the host's default directory
 
   -c, --continue       Resume the latest session in this directory
-  -S, --session [id]   Pick a session or open an ID / unique prefix
+  -S, --session [id]   Pick a session in this directory (Ctrl+A toggles all)
+                       or open an ID / unique prefix
   -r, --resume [id]    Alias for --session
   -m, --model <name>   Start a new session with provider/model
       --yolo, -yolo    Use the provider's unattended mode for the launch session.
@@ -117,8 +118,6 @@ export function parseCli(argv: string[]) {
     throw Error("Use --host <name> without --url or --demo");
   const session = v.session ?? v.resume;
   if (v.yolo && v.check) throw Error("--yolo cannot be used with --check");
-  if (v.yolo && session === "")
-    throw Error("--yolo requires a session ID with -S/-r");
   const modes = [
     session !== undefined,
     v.continue,

@@ -1,6 +1,6 @@
 import type { Session } from "../core/session.ts";
 import type { FeatureContext } from "./feature.ts";
-import type { Host } from "../core/model.ts";
+import type { Agent, Host } from "../core/model.ts";
 import { directory } from "../core/selection.ts";
 import { tr } from "../core/locale.ts";
 import { SessionPickerComponent } from "../ui/kimi.ts";
@@ -19,6 +19,19 @@ export class SessionBrowser {
     this.pinned = new Set(this.host.store?.ids("pinned"));
     this.favorites = new Set(this.host.store?.ids("favorites"));
   }
+  pick(ctx: FeatureContext, onPick: (agent: Agent) => void | Promise<void>) {
+    const open = (scope: "cwd" | "all", selectedId?: string) => {
+      const cwd = directory(ctx.cwd);
+      const list = this.session.agents.filter(
+        (a) => scope === "all" || directory(a.cwd) === cwd,
+      );
+      this.showPicker(ctx, list, onPick, scope, selectedId, (id) =>
+        open(scope === "cwd" ? "all" : "cwd", id),
+      );
+    };
+    open("cwd");
+  }
+
   show(ctx: FeatureContext, filter = "") {
     const cwd = directory(ctx.cwd);
     const list = this.session.agents.filter((a) =>
@@ -30,13 +43,24 @@ export class SessionBrowser {
             ? this.pinned.has(a.id)
             : !filter || a.cwd.toLowerCase().includes(filter.toLowerCase()),
     );
-    list.sort(
-      (a, b) => Number(this.pinned.has(b.id)) - Number(this.pinned.has(a.id)),
-    );
     if (filter && !list.length) {
       this.notify(tr("无匹配会话", "No matching sessions"));
       return;
     }
+    this.showPicker(ctx, list, (agent) => this.select(agent.id));
+  }
+
+  private showPicker(
+    ctx: FeatureContext,
+    list: Agent[],
+    onPick: (agent: Agent) => void | Promise<void>,
+    scope: "cwd" | "all" = "all",
+    initialSelectedSessionId?: string,
+    onToggleScope?: (id: string) => void,
+  ) {
+    list.sort(
+      (a, b) => Number(this.pinned.has(b.id)) - Number(this.pinned.has(a.id)),
+    );
     ctx.show(
       new SessionPickerComponent({
         sessions: list.map((a) => ({
@@ -50,15 +74,18 @@ export class SessionBrowser {
         })),
         loading: false,
         currentSessionId: this.session.id,
-        scope: "all",
+        scope,
+        initialSelectedSessionId,
+        onToggleScope,
         showTabs: false,
         layout: { maxBodyRows: Math.max(3, ctx.terminal.rows - 11) },
         requestRender: () => ctx.ui.requestRender(),
         onSelect: ({ id }) => {
           if (!ctx.current()) return;
           ctx.show();
-          if (this.session.agents.some((a) => a.id === id)) this.select(id);
-          else this.notify(tr("会话已关闭", "Session closed"));
+          const agent = this.session.agents.find((a) => a.id === id);
+          if (agent) return onPick(agent);
+          this.notify(tr("会话已关闭", "Session closed"));
         },
         onCancel: () => ctx.show(),
       }),

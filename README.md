@@ -81,7 +81,8 @@ An explicitly empty `--url` is an error. This prevents a script with an empty ad
 | Command | What it does |
 | --- | --- |
 | `pcode . -c` | Continue the latest session in the current directory, just like `pcode -c`. Exit with an error if none exists. |
-| `pcode -S` | Open the session picker. |
+| `pcode -S` | Pick a session in the current directory. Press **Ctrl+A** to switch between this directory and all sessions. |
+| `pcode --yolo -S` | Open the same picker and request unattended mode for the session you select. |
 | `pcode -S abc123` | Open an exact session ID or unique prefix across projects. |
 | `pcode -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |
 | `pcode --yolo` or `pcode -yolo` | Request the provider's unattended mode for the session you open or create at startup. |
@@ -147,7 +148,7 @@ To run a non-interactive shell command on the host, enter `!git status` and revi
 | Read tool output | **Ctrl+O** expands or collapses details |
 | Copy text | **Alt+C** or `/copy` for the last reply · **Alt+B** or `/code` for its last code block |
 | Save the conversation | `/export` writes a local Markdown file · `/export notes.md` sets the filename |
-| Rewind a conversation | `/undo` removes the selected prompt and everything after it once you confirm. Files stay unchanged. |
+| Rewind a conversation | When idle, press **Esc** twice within 600 ms or type `/undo`. Select a prompt with **↑ / ↓**. **Enter** immediately removes that prompt and all later messages, then puts the prompt back in the editor. **Esc** cancels. Files stay unchanged. |
 
 ### Organize sessions and review changes
 

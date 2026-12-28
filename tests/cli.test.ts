@@ -48,6 +48,8 @@ test("positional directories resolve from the invoking shell", () => {
 test("optional session and prompt values preserve the next option", () => {
   for (const flag of ["-S", "-r", "--resume", "--session"]) {
     assert.equal(parseCli([flag, "--demo"]).session, "");
+    assert.equal(parseCli(["--yolo", flag]).session, "");
+    assert.equal(parseCli([flag, "--yolo"]).yolo, true);
     assert.equal(parseCli([flag, "abc", "-p", "hi"]).session, "abc");
   }
   assert.equal(parseCli(["-p", "--stdin", "-c"]).continue, true);
@@ -71,6 +73,7 @@ test("optional session and prompt values preserve the next option", () => {
 test("reject conflicting or incomplete commands before connecting", async () => {
   for (const argv of [
     ["-S", "-p", "hi"],
+    ["--yolo", "-S", "-p", "hi"],
     ["-r", "x", "--session", "b"],
     ["-m", "codex"],
     ["-m", "a/b", "-c"],
@@ -98,7 +101,6 @@ test("reject conflicting or incomplete commands before connecting", async () => 
     [".", ".."],
     ["./project", "--cwd", "/srv/project"],
     ["--check", "--yolo"],
-    ["-S", "--yolo"],
     ["-yolo", "--yolo"],
     ["-y"],
   ])

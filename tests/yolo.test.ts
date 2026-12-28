@@ -172,6 +172,51 @@ test("unsupported, busy, stale or denied YOLO sessions never receive a prompt", 
   );
 });
 
+test("the startup picker scopes sessions to the directory and applies YOLO only after selection", async () => {
+  for (const yolo of [false, true]) {
+    const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
+    const app = new App(term, new DemoHost(), () => {}, undefined, {
+      cwd: demoCwd + "/",
+      session: "",
+      yolo,
+    });
+    try {
+      await app.start();
+      const local = await frame(app.ui, term, /终端输入与剪贴板/);
+      assert.doesNotMatch(local, /离线草稿|YOLO/);
+      term.sendInput("\x01");
+      await frame(app.ui, term, /离线草稿/);
+      term.sendInput("\x01");
+      assert.doesNotMatch(await frame(app.ui, term), /离线草稿/);
+      term.sendInput("\r");
+      const selected = await frame(app.ui, term, /怎么在终端/);
+      assert.equal(/YOLO.*full-access/.test(selected), yolo);
+    } finally {
+      await app.stop();
+    }
+  }
+});
+
+test("cancelling --yolo -S leaves later session choices alone", async () => {
+  const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
+  const app = new App(term, new DemoHost(), () => {}, undefined, {
+    cwd: demoCwd,
+    session: "",
+    yolo: true,
+  });
+  try {
+    await app.start();
+    term.sendInput("\x1b");
+    await frame(app.ui, term);
+    term.sendInput("\x1bOR");
+    await frame(app.ui, term, /离线草稿/);
+    term.sendInput("\r");
+    assert.doesNotMatch(await frame(app.ui, term, /怎么在终端/), /YOLO/);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("YOLO belongs to the launch session, including deferred creation, and does not follow Tab", async () => {
   for (const launch of [
     { cwd: demoCwd, session: "1" },
