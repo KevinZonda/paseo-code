@@ -176,6 +176,8 @@ On a connected host, text drafts and up to 100 prompt history entries per sessio
 
 Use your terminal's paste shortcut for text. **Ctrl+C** copies selected text first. When idle, it clears the current draft and its attachments. With an empty input, press **Ctrl+C** twice to quit. Clipboard actions in the demo still use your local clipboard.
 
+When you quit, the terminal shows a random farewell and a command to resume the selected session, such as `pcode -r <id>`. The command includes the saved host name if you used one. For a direct `--url` connection, replace `<URL>` with the original address. Demo sessions expire on exit.
+
 <details>
 <summary>Custom themes and settings</summary>
 

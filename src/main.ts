@@ -80,6 +80,7 @@ async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw Error("需要交互终端，可用 -p 发送消息或 --check 检测连接");
   let closing = false;
+  let explicitUrl = values.url !== undefined;
   const finish = async (e?: unknown) => {
     if (closing) return;
     closing = true;
@@ -90,7 +91,7 @@ async function main() {
     );
     deadline.unref();
     try {
-      await app.stop();
+      await app.stop({ farewell: e === undefined, explicitUrl });
     } catch (err) {
       process.exitCode = 1;
       console.error(flat(errorText(err)));
@@ -127,6 +128,7 @@ async function main() {
       await app.stop();
       if (closing) return;
       app = open(next, options);
+      explicitUrl = !dest.name;
       attached = true;
       await app.start().catch(finish);
     } finally {

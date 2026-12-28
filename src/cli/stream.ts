@@ -3,6 +3,7 @@ import type {
   PaseoAgentTimelineHandle,
 } from "@getpaseo/client";
 import type { Tool } from "../core/model.ts";
+import { resumeCommand } from "../core/selection.ts";
 
 interface ToolCall {
   type: "function";
@@ -64,8 +65,7 @@ export async function streamPrompt(
   messageId: string,
   hostName?: string,
 ) {
-  const command =
-    "pcode " + (hostName ? "--host " + hostName + " " : "") + "-r " + id;
+  const command = resumeCommand(id, hostName);
   let active = false;
   let pending = "";
   let lastSeq = -1;

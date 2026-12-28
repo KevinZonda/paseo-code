@@ -18,7 +18,12 @@ import {
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
-import { findSession, launchModel, type Launch } from "./core/selection.ts";
+import {
+  findSession,
+  launchModel,
+  resumeCommand,
+  type Launch,
+} from "./core/selection.ts";
 import {
   activeUnattendedMode,
   enableYolo,
@@ -67,6 +72,13 @@ import {
 } from "./ui/preferences.ts";
 
 const blank: Line[] = [];
+const farewells = [
+  "Bye!",
+  "See ya!",
+  "Cheers!",
+  "Catch you later!",
+  "Until next time!",
+];
 const waiting = (text: string): Line[] => [{ role: "note", text }];
 
 export class App {
@@ -998,8 +1010,24 @@ export class App {
     if (!pickSession && launch?.worktree !== undefined && !id)
       await models(this.context(), "/new", "").catch(this.error);
   }
-  async stop() {
+  private farewell(explicitUrl: boolean) {
+    const goodbye = farewells[Math.floor(Math.random() * farewells.length)];
+    const id = this.id;
+    const hostName = this.launch?.hostName;
+    // Only offer commands that are safe to paste and point to a persistent session.
+    if (
+      this.host.state() === "demo" ||
+      this.session.blockedReason ||
+      !/^[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$/.test(id) ||
+      (hostName && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(hostName))
+    )
+      return goodbye;
+    const command = resumeCommand(id, hostName, explicitUrl);
+    return goodbye + "\r\n" + tr("恢复此会话：", "To resume this session: ") + command;
+  }
+  async stop({ farewell = false, explicitUrl = false } = {}) {
     if (this.stopped) return;
+    const message = farewell ? this.farewell(explicitUrl) : undefined;
     this.drafts.close();
     this.session.close();
     this.stopStatus?.();
@@ -1012,6 +1040,7 @@ export class App {
     this.transcript.clear();
     this.ui.stop({ preserveScreen: true });
     if (this.tabTitle !== undefined) this.terminal.write("\x1b[23;0t");
+    if (message) this.terminal.write(message + "\r\n");
     this.unsubscribe?.();
     try {
       await disposing;

@@ -59,6 +59,96 @@ async function fixture(
   return { host, app, term, key, paste, view, submit };
 }
 
+const farewells = [
+  "Bye!",
+  "See ya!",
+  "Cheers!",
+  "Catch you later!",
+  "Until next time!",
+];
+
+test("random farewells keep the same resume command", async (t) => {
+  for (const [index, expected] of farewells.entries()) {
+    const host = new Fake();
+    host.state = () => "connected";
+    const { app, term } = await fixture(host, demoCwd, undefined, "1");
+    const random = t.mock.method(Math, "random", () => (index + 0.5) / farewells.length);
+    await app.stop({ farewell: true });
+    random.mock.restore();
+    assert.deepEqual((await term.flushAndGetViewport()).filter(Boolean), [
+      expected,
+      "恢复此会话：pcode -r 1",
+    ]);
+  }
+});
+
+test("interactive exit prints the selected session after restoring the terminal", async () => {
+  const host = new Fake();
+  host.state = () => "connected";
+  const term = new VirtualTerminal(110, 34, { matchVisibleWidth: true });
+  let closing: Promise<void> | undefined;
+  const app = new App(
+    term,
+    host,
+    () => {
+      closing = app.stop({ farewell: true });
+    },
+    undefined,
+    { cwd: demoCwd, session: "1", hostName: "office" },
+  );
+  try {
+    await app.start();
+    await frame(app.ui, term);
+    term.sendInput("\x1b[200~/language en\x1b[201~");
+    term.sendInput("\r");
+    await frame(app.ui, term, /Welcome to Paseo/);
+    term.sendInput("\x1b[Z");
+    await frame(app.ui, term, /离线草稿/);
+    term.sendInput("\x11");
+    assert.ok(closing);
+    await closing;
+    await app.stop({ farewell: true });
+    const [goodbye, ...lines] = (await term.flushAndGetViewport()).filter(Boolean);
+    assert.equal(term.isAlternateScreen(), false);
+    assert.ok(farewells.includes(goodbye));
+    assert.deepEqual(lines, ["To resume this session: pcode --host office -r 3"]);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("exit hints respect connection type and session availability", async () => {
+  for (const scenario of ["demo", "empty", "switch", "url", "unsafe"]) {
+    const host = new Fake();
+    if (scenario !== "demo") host.state = () => "connected";
+    const id = scenario === "unsafe" ? "x; echo bad" : "1";
+    if (scenario === "unsafe") {
+      const connect = host.connect.bind(host);
+      host.connect = (list) =>
+        connect((agents) => list([{ ...agents[0], id }]));
+      host.watch = () => () => {};
+    }
+    const { app, term } = await fixture(
+      host,
+      "/empty",
+      undefined,
+      scenario === "empty" ? undefined : id,
+    );
+    if (scenario === "switch") await app.stop();
+    else await app.stop({ farewell: true, explicitUrl: scenario === "url" });
+    const lines = (await term.flushAndGetViewport()).filter(Boolean);
+    if (scenario === "switch") {
+      assert.deepEqual(lines, []);
+      continue;
+    }
+    assert.ok(farewells.includes(lines[0]));
+    assert.deepEqual(
+      lines.slice(1),
+      scenario === "url" ? ['恢复此会话：pcode --url "<URL>" -r 1'] : [],
+    );
+  }
+});
+
 test("missing catalog updates never route a new draft to the old session", async () => {
   class Late extends Fake {
     release?: () => void;

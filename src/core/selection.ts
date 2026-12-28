@@ -12,6 +12,20 @@ export interface Launch {
   hostName?: string;
 }
 
+export function resumeCommand(
+  id: string,
+  hostName?: string,
+  explicitUrl = false,
+) {
+  // Pairing links can contain credentials. Never echo the original endpoint.
+  const host = hostName
+    ? `--host ${hostName} `
+    : explicitUrl
+      ? '--url "<URL>" '
+      : "";
+  return `pcode ${host}-r ${id}`;
+}
+
 // Compare paths in the host's dialect, even from a different operating system.
 export function directory(path: string) {
   const windows = /^(?:[a-z]:[\\/]|\\\\)/i.test(path);
