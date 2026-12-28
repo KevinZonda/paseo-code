@@ -40,6 +40,23 @@ jobs:
           file="paseo-code-$version.tgz"
           cp ".cache/$file" "$RUNNER_TEMP/$file"
           sha256sum "$RUNNER_TEMP/$file" | awk '{print "digest=" $1}' >> "$GITHUB_OUTPUT"
+      - name: Check the universal npm tarball
+        shell: bash
+        env:
+          VERSION: ${{ steps.package.outputs.version }}
+        run: |
+          file="$RUNNER_TEMP/paseo-code-$VERSION.tgz"
+          tar -xOzf "$file" package/package.json | jq -e '
+            .os == null and .cpu == null and .libc == null'
+          for os in linux darwin win32; do
+            binary="$os-platform.node"
+            if [[ "$os" == linux ]]; then binary=linux-platform-x11.node; fi
+            for arch in x64 arm64; do
+              path="native/$os/prebuilds/$os-$arch/$binary"
+              echo "Checking $path"
+              tar -xOzf "$file" "package/dist/$path" | cmp "vendor/kimi/packages/pi-tui/$path" -
+            done
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
@@ -52,12 +69,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-15-intel]
-        node: [24]
-        include:
-          - os: ubuntu-latest
-            node: 22.19.0
-    runs-on: ${{ matrix.os }}
+        node: ['22.19.0', '24']
+    runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -76,8 +89,10 @@ jobs:
         shell: bash
         env:
           VERSION: ${{ needs.pack.outputs.version }}
+          DIGEST: ${{ needs.pack.outputs.digest }}
         run: |
           package="$PWD/.cache/paseo-code-$VERSION.tgz"
+          echo "$DIGEST  $package" | sha256sum --check
           cd "$(mktemp -d)"
           npm install --ignore-scripts --no-audit --no-fund "$package"
           export PASEO_TUI_HOME="$PWD/config"

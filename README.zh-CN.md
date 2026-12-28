@@ -227,7 +227,9 @@ npm link
 
 发布正式版前，先确认 `main` 已同步且工作区干净。运行 `npm version patch`（也可选 `minor` 或 `major`），先推送 `main`，再用 `git push origin vX.Y.Z` 单独推送 npm 输出的新标签。推送标签会触发公开发布。
 
-CI 构建一次，在 Linux、macOS 和 Windows 上测试同一个安装包。标签必须与包版本一致，且指向已进入 `main` 的提交。只有发布任务能通过 GitHub 的 `npm` 环境使用 npm Trusted Publishing。官方源返回的完整性校验值匹配后，GitHub 才会创建 Release 并附上该安装包。如果官方源同步超时，可在同一次运行中重试失败的任务，复用已测试的安装包。
+CI 只在 Linux 上构建一个 npm 包，并用 Node.js 22.19 和 24 测试安装和运行。打包时会检查平台限制，并逐一核对 Linux、macOS 和 Windows 的 x64、ARM64 剪贴板模块。
+
+标签必须与包版本一致，且指向已进入 `main` 的提交。只有发布任务能通过 GitHub 的 `npm` 环境使用 npm Trusted Publishing。官方源返回的完整性校验值匹配后，GitHub 才会创建 Release 并附上该安装包。如果官方源同步超时，可在同一次运行中重试失败的任务，复用已测试的安装包。
 
 </details>
 
