@@ -37,11 +37,13 @@ jobs:
           npm run pack:release
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          sha256sum ".cache/paseo-code-$version.tgz" | awk '{print "digest=" $1}' >> "$GITHUB_OUTPUT"
+          file="paseo-code-$version.tgz"
+          cp ".cache/$file" "$RUNNER_TEMP/$file"
+          sha256sum "$RUNNER_TEMP/$file" | awk '{print "digest=" $1}' >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: npm-package
-          path: .cache/paseo-code-*.tgz
+          path: ${{ runner.temp }}/paseo-code-${{ steps.package.outputs.version }}.tgz
           if-no-files-found: error
           retention-days: 14
 

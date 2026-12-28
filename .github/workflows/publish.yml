@@ -1,0 +1,130 @@
+name: Publish
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch: # Rehearse from main without OIDC, publishing or a Release.
+
+permissions:
+  contents: read
+
+concurrency:
+  group: paseo-code-${{ github.event_name }}-release
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check release ref, package and lockfile
+        run: |
+          git merge-base --is-ancestor HEAD origin/main
+          version=$(jq -er '.version' package.json)
+          test "$(jq -r '.name' package.json)" = paseo-code
+          test "$(jq -r '.packages[""].version' package-lock.json)" = "$version"
+          [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            test "$GITHUB_REF" = "refs/tags/v$version"
+          else
+            test "$GITHUB_REF" = refs/heads/main
+          fi
+
+  ci:
+    needs: validate
+    uses: ./.github/workflows/ci.yml
+
+  preflight:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      VERSION: ${{ needs.ci.outputs.version }}
+      DIGEST: ${{ needs.ci.outputs.digest }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - name: Verify archive and rehearse npm publish
+        run: |
+          file="paseo-code-$VERSION.tgz"
+          echo "$DIGEST  $file" | sha256sum --check
+          tar -xOzf "$file" package/package.json | jq -e --arg version "$VERSION" '
+            .name == "paseo-code" and .version == $version and
+            .repository.url == "git+https://github.com/KevinZonda/paseo-code.git" and
+            (.bin | keys) == ["paseo-code", "pcode"] and
+            .scripts == null and .devDependencies == null'
+          npm publish "./$file" --dry-run --ignore-scripts --access public
+
+  publish:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: [ci, preflight]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.ci.outputs.version }}
+      DIGEST: ${{ needs.ci.outputs.digest }}
+    steps:
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - name: Publish the tested archive via npm OIDC
+        run: |
+          file="paseo-code-$VERSION.tgz"
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          echo "$DIGEST  $file" | sha256sum --check
+          integrity="sha512-$(openssl dgst -sha512 -binary "$file" | openssl base64 -A)"
+          url="https://registry.npmjs.org/paseo-code/$VERSION"
+          lookup() {
+            curl -sS --max-time 20 -o metadata.json -w '%{http_code}' "$url"
+          }
+          case "$(lookup)" in
+            404) npm publish "./$file" --ignore-scripts --access public --tag latest ;;
+            200) echo "Version already exists. Checking integrity before resuming." ;;
+            *) echo "::error::Registry lookup failed"; exit 1 ;;
+          esac
+          # A successful npm publish can return 202 before the version is public.
+          for attempt in {1..60}; do
+            if [[ "$(lookup)" == 200 ]]; then
+              jq -e --arg expected "$integrity" '.dist.integrity == $expected' metadata.json
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Timed out waiting for paseo-code@$VERSION"
+          exit 1
+
+  release:
+    needs: [ci, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: npm-package
+      - name: Attach the verified package to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          DIGEST: ${{ needs.ci.outputs.digest }}
+          VERSION: ${{ needs.ci.outputs.version }}
+        run: |
+          file="paseo-code-$VERSION.tgz"
+          echo "$DIGEST  $file" | sha256sum --check
+          gh release create "$GITHUB_REF_NAME" "$file" --repo "$GITHUB_REPOSITORY" \
+            --verify-tag --generate-notes --title "Paseo Code $VERSION"
