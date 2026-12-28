@@ -67,7 +67,7 @@ export async function createWorktree(
         branchName,
     );
   if (!host.services && host.state?.() === "demo") {
-    const branchName = name || "ptui-" + randomUUID().slice(0, 8);
+    const branchName = name || "pcode-" + randomUUID().slice(0, 8);
     const entries = await checkouts(host, cwd);
     if (entries.some((row) => row.branchName === branchName))
       throw exists(branchName);

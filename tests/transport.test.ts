@@ -11,7 +11,7 @@ test("reconnect accepts the same daemon but never replays a queued request to an
   let hello!: (serverId: string) => void;
   let rejected = false;
   const client = createHostClient("localhost:6767", {
-    clientId: "test-ptui",
+    clientId: "test-pcode",
     reconnect: { enabled: false },
     transportFactory: (): DaemonTransport => ({
       send(data) {

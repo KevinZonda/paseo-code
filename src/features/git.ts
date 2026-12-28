@@ -132,7 +132,7 @@ const demo: FileDiff = {
       lines: [
         { type: "header", content: "@@ -1 +1 @@" },
         { type: "remove", content: "npm start" },
-        { type: "add", content: "ptui ." },
+        { type: "add", content: "pcode ." },
       ],
     },
   ],

@@ -130,8 +130,8 @@ test("subscribe before prompting, emit tool calls and results live, finish with 
     role: "meta",
     type: "session.resume_hint",
     session_id: "a",
-    command: "ptui -r a",
-    content: "To resume this session: ptui -r a",
+    command: "pcode -r a",
+    content: "To resume this session: pcode -r a",
   });
 });
 
@@ -181,5 +181,5 @@ test("resume hints target the saved host", async () => {
   );
   const hint = events.at(-1);
   assert.ok(hint?.role === "meta");
-  assert.equal(hint.command, "ptui --host office -r abc");
+  assert.equal(hint.command, "pcode --host office -r abc");
 });

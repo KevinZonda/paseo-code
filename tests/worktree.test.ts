@@ -159,6 +159,6 @@ test("Kimi worktree picker, create form and open all use one in-memory demo cata
   assert.equal(opened.at(-1), "/repo name-more");
   assert.match(
     await createWorktree(host, ctx.cwd),
-    /^\/repo name-ptui-[a-f0-9]{8}$/,
+    /^\/repo name-pcode-[a-f0-9]{8}$/,
   );
 });

@@ -70,7 +70,7 @@ test("missing catalog updates never route a new draft to the old session", async
     }
   }
   const host = new Late(),
-    f = await fixture(host, "~/BetterPaseo/PaseoTUI");
+    f = await fixture(host, "~/BetterPaseo/paseo-code");
   try {
     await f.submit("/new codex/test /next");
     await f.submit("keep this draft");
@@ -110,7 +110,7 @@ test("first prompt picks a model, later projects remember it, cancel preserves i
   }
 });
 test("text drafts, history, pins and favorites survive restart and are server specific", async () => {
-  const cwd = "~/BetterPaseo/PaseoTUI",
+  const cwd = "~/BetterPaseo/paseo-code",
     f = await fixture(new Fake(), cwd);
   try {
     await f.submit("/pin");
@@ -161,7 +161,7 @@ test("external archive never replaces the current draft with the launch director
   }
 });
 test("archive, restore and fork operate on selected identities", async () => {
-  const f = await fixture(new Fake(), "~/BetterPaseo/PaseoTUI");
+  const f = await fixture(new Fake(), "~/BetterPaseo/paseo-code");
   try {
     await f.submit("/archive");
     f.key("\x1b[B");
@@ -184,13 +184,13 @@ test("saved hosts select direct and pairing routes without printing credentials"
     "relay://127.0.0.1:12345/demo?key=" +
     encodeURIComponent(Buffer.alloc(32, 7).toString("base64"));
   const pair = "https://app.paseo.sh/#connect=" + encodeURIComponent(uri);
-  process.env.PTUI_LAB_SECRET = "example-host-password";
+  process.env.PCODE_LAB_SECRET = "example-host-password";
   await hostCommand([
     "add",
     "home",
     "localhost:6767",
     "--password-env",
-    "PTUI_LAB_SECRET",
+    "PCODE_LAB_SECRET",
   ]);
   await hostCommand(["add", "away", pair, "--cwd", "/srv/app"]);
   await hostCommand(["use", "away"]);
@@ -241,7 +241,7 @@ test("a verified prompt only returns output from the matching turn", () => {
   assert.throws(() => ownReply(page, "absent"));
 });
 test("review opens the host diff and only counts successful write tools", async () => {
-  const f = await fixture(new Fake(), "~/BetterPaseo/PaseoTUI");
+  const f = await fixture(new Fake(), "~/BetterPaseo/paseo-code");
   try {
     assert.match(await f.submit("/review"), /README.md/);
     f.key("\x1b");
@@ -331,13 +331,13 @@ test("history opt-out skips both reading and writing text while preserving prefe
   assert.deepEqual(store.read("alpha"), { text: "first", history: ["hello"] });
 });
 test("credentials referenced by environment name are read at connection time", async () => {
-  process.env.PTUI_TEST_ROUTE = "ws://example.com/ws?password=sensitive";
-  await hostCommand(["add", "env", "--from-env", "PTUI_TEST_ROUTE"]);
+  process.env.PCODE_TEST_ROUTE = "ws://example.com/ws?password=sensitive";
+  await hostCommand(["add", "env", "--from-env", "PCODE_TEST_ROUTE"]);
   assert.doesNotMatch(
     readFileSync(join(process.env.PASEO_TUI_HOME!, "hosts.json"), "utf8"),
     /sensitive/,
   );
-  assert.equal(target("env").connection, process.env.PTUI_TEST_ROUTE);
-  delete process.env.PTUI_TEST_ROUTE;
+  assert.equal(target("env").connection, process.env.PCODE_TEST_ROUTE);
+  delete process.env.PCODE_TEST_ROUTE;
   assert.throws(() => target("env"), /Missing environment variable/);
 });

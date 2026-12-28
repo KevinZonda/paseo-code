@@ -29,7 +29,7 @@ export function createServices(sdk: PaseoApi, daemon: HostOperations) {
       start: (
         cwd: string,
         options: Parameters<HostOperations["createTerminal"]>[3],
-      ) => daemon.createTerminal(cwd, "ptui", undefined, options),
+      ) => daemon.createTerminal(cwd, "pcode", undefined, options),
       capture: (id: string) =>
         daemon.captureTerminal(id, { start: -500, stripAnsi: true }),
       kill: (id: string) => daemon.killTerminal(id),

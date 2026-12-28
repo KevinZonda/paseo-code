@@ -67,7 +67,7 @@ test("shell runs once on the active host after explicit confirmation, sanitizes 
           options.command,
           options.args.at(-1)!,
         );
-        marker = options.args[1].match(/ptui-[a-f0-9-]+-/)![0];
+        marker = options.args[1].match(/pcode-[a-f0-9-]+-/)![0];
         return { terminal: { id: "mine" } };
       },
       async captureTerminal(id: string) {
@@ -92,7 +92,7 @@ test("shell runs once on the active host after explicit confirmation, sanitizes 
   key("Y");
   await setImmediate();
   assert.match(visible(), /result/);
-  assert.doesNotMatch(visible(), /ptui-/);
+  assert.doesNotMatch(visible(), /pcode-/);
   assert.match(visible(), /3/);
   await panel().dispose();
   assert.deepEqual(calls, [

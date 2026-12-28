@@ -3,7 +3,7 @@ import { cpSync, chmodSync, readFileSync } from "node:fs";
 const { dependencies, optionalDependencies } = JSON.parse(
   readFileSync("package.json", "utf8"),
 );
-const outfile = "dist/paseo-tui.mjs";
+const outfile = "dist/paseo-code.mjs";
 await build({
   entryPoints: ["src/main.ts"],
   bundle: true,
@@ -14,7 +14,7 @@ await build({
   banner: {
     js: `#!/usr/bin/env node
 // Paseo Code — SPDX-License-Identifier: GPL-3.0-only
-// Source: https://github.com/KevinZonda/paseo-tui
+// Source: https://github.com/KevinZonda/paseo-code
 // See LICENSE, LICENSE.kimi and LICENSE.pi-tui for license terms and notices.`,
   },
   external: [

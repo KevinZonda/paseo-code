@@ -211,6 +211,15 @@ function cli(args: string[], input = "") {
     },
   );
 }
+test("npm exposes only paseo-code and pcode and help advertises both", () => {
+  assert.deepEqual(Object.keys(pkg.bin).sort(), ["paseo-code", "pcode"]);
+  assert.equal(pkg.bin.pcode, pkg.bin["paseo-code"]);
+  const help = cli(["--help"]);
+  assert.equal(help.status, 0, help.stderr);
+  assert.match(help.stdout, /^Usage: paseo-code .*\bpcode\b/);
+  assert.doesNotMatch(help.stdout, /\b(ptui|paseo-tui|paseocode)\b/);
+});
+
 test("CLI keeps stdout clean for scripts and reports failures on stderr", () => {
   const version = cli(["-V"]);
   assert.equal(version.stdout.trim(), pkg.version, version.stderr);

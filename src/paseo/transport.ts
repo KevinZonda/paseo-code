@@ -3,8 +3,8 @@ import { randomUUID } from "node:crypto";
 import { debuglog } from "node:util";
 
 // SDK diagnostics (including rejected subscription restores) must not write
-// over the TUI or into JSON output. Enable with NODE_DEBUG=ptui.
-const debug = debuglog("ptui");
+// over the TUI or into JSON output. Enable with NODE_DEBUG=pcode.
+const debug = debuglog("pcode");
 const trace = (details: object, message?: string) =>
   debug("%s %o", message ?? "Paseo", details);
 
@@ -33,7 +33,7 @@ export type HostOperations = Pick<
 >;
 export function openHost(connection: string, password?: string) {
   return createHostClient(connection, {
-    clientId: "ptui-" + randomUUID(),
+    clientId: "pcode-" + randomUUID(),
     clientType: "cli",
     logger: { debug: trace, info: trace, warn: trace, error: trace },
     capabilities: { workspace_archive_warnings: true },

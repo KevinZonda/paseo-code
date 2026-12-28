@@ -96,7 +96,7 @@ export async function editDraft(ctx: FeatureContext) {
   try {
     ctx.ui.stop({ preserveScreen: true });
     await setImmediate();
-    const dir = await mkdtemp(join(tmpdir(), "ptui-edit-"));
+    const dir = await mkdtemp(join(tmpdir(), "pcode-edit-"));
     try {
       const path = join(dir, "prompt.md");
       await writeFile(path, seed, { mode: 0o600 });
@@ -142,7 +142,7 @@ function launchSpec(windows: boolean, command: string, marker: string) {
     args: [
       "-c",
       '/bin/sh -c "$1"; printf "\\n' + marker + '%d\\n" "$?"; sleep 10',
-      "ptui",
+      "pcode",
       command,
     ],
   };
@@ -275,7 +275,7 @@ class ShellPanel extends FramedScrollViewer {
         this.state = "done";
         return;
       }
-      const marker = "ptui-" + randomUUID() + "-";
+      const marker = "pcode-" + randomUUID() + "-";
       const { terminal, error } = await terminals.start(cwd, {
         workspaceId: agent?.workspaceId,
         ...launchSpec(this.windows, this.command, marker),

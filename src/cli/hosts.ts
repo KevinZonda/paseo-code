@@ -83,7 +83,7 @@ export function target(name?: string, url?: string): HostRoute {
     };
   }
   const saved = data.hosts.find((h) => h.name === selected);
-  if (!saved) throw Error("Unknown host. See ptui host list");
+  if (!saved) throw Error("Unknown host. See pcode host list");
   const connection = saved.fromEnv ? env(saved.fromEnv) : saved.connection;
   if (!connection) throw Error("Missing host connection");
   parseHostTarget(connection);
@@ -101,12 +101,12 @@ export function savedHosts() {
     cwd: h.cwd,
   }));
 }
-export const hostHelp = `ptui host add <name> <url> [--cwd <host-path>] [--password-env <key>]
-ptui host add <name> --stdin | --from-env <key>
-ptui host list
-ptui host use <name> | --default
-ptui host remove <name>
-ptui --host <name> [--check]
+export const hostHelp = `pcode host add <name> <url> [--cwd <host-path>] [--password-env <key>]
+pcode host add <name> --stdin | --from-env <key>
+pcode host list
+pcode host use <name> | --default
+pcode host remove <name>
+pcode --host <name> [--check]
 
 URLs can be direct Paseo endpoints, relay:// URIs or Paseo pairing links.
 Use --from-env for links containing credentials. Names never store passwords.`;

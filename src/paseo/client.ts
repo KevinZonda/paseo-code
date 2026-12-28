@@ -191,7 +191,7 @@ export class PaseoHost implements Host {
     hostName?: string,
   ) {
     const resume =
-      "ptui " + (hostName ? "--host " + hostName + " " : "") + "-S " + id;
+      "pcode " + (hostName ? "--host " + hostName + " " : "") + "-S " + id;
     const result = await this.sdk.agents
       .ref(id)
       .run(text, { activeTurnBehavior: "queue", messageId });

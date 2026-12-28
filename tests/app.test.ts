@@ -537,7 +537,7 @@ test("startup session picker and CLI model selection work in the terminal", asyn
 });
 test("explicit session ID overrides the directory at startup", async () => {
   const { app, view } = await fixture({
-    cwd: "~/BetterPaseo/PaseoTUI",
+    cwd: "~/BetterPaseo/paseo-code",
     session: "3",
   });
   try {

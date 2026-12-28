@@ -65,7 +65,7 @@ export async function streamPrompt(
   hostName?: string,
 ) {
   const command =
-    "ptui " + (hostName ? "--host " + hostName + " " : "") + "-r " + id;
+    "pcode " + (hostName ? "--host " + hostName + " " : "") + "-r " + id;
   let active = false;
   let pending = "";
   let lastSeq = -1;

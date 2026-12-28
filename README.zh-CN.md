@@ -4,7 +4,7 @@
 
 在一个终端里管理多个 [Paseo](https://github.com/getpaseo/paseo) 编程会话。消息写到一半，也能切到另一个项目查看代码改动、处理审批，再回来接着写。
 
-![Paseo Code 左侧按项目列出会话，右侧展示重试间隔的代码改动、测试结果和待发送的追问](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/workspace-zh.png)
+![Paseo Code 左侧按项目列出会话，右侧展示重试间隔的代码改动、测试结果和待发送的追问](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/workspace-zh.png)
 
 *截图使用离线示例会话。界面默认使用简体中文，输入 `/language en` 切换到英文，输入 `/language zh` 切回中文。*
 
@@ -17,9 +17,9 @@ npm install -g paseo-code
 paseo-code --demo
 ```
 
-想先体验，可以直接运行 `npx paseo-code --demo`。全局安装后，`ptui`、`paseocode` 和 `paseo-tui` 都能启动同一个 CLI。已有设置和草稿仍保存在 `~/.paseo-tui`。
+想先体验，可以直接运行 `npx paseo-code --demo`。全局安装后，`pcode` 是 `paseo-code` 的简写，运行 `pcode .` 即可打开当前目录。
 
-如果之前从 `github:KevinZonda/paseo-tui` 全局安装了本项目，请先运行 `npm uninstall -g paseo-tui`，避免旧命令冲突。npm 上的 `paseo-tui` 属于另一个项目。
+从旧版 GitHub 安装升级时，请把脚本里的 `ptui` 和 `paseo-tui` 换成 `pcode`。已有设置和草稿仍保存在 `~/.paseo-tui`。npm 上的 `paseo-tui` 属于另一个项目。
 
 先写半句话，按 **Tab** 切到下一个会话，再按 **Shift+Tab** 返回。每个会话都会保留自己的草稿、光标位置和图片，直到退出程序。按 **Ctrl+O** 可以展开工具调用，查看智能体读了哪些文件、改了哪些代码。
 
@@ -27,7 +27,7 @@ paseo-code --demo
 
 | 查找会话 | 处理审批 |
 | --- | --- |
-| ![会话选择器列出最近的对话和对应工作目录](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/sessions-zh.png) | ![读取文件的审批面板，显示文件路径以及允许一次和拒绝选项](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/approval-zh.png) |
+| ![会话选择器列出最近的对话和对应工作目录](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/sessions-zh.png) | ![读取文件的审批面板，显示文件路径以及允许一次和拒绝选项](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/approval-zh.png) |
 | 按 **F3**，直接输入关键词搜索。终端宽度达到 88 列时，按 **Ctrl+B** 可打开按项目分组的侧栏。 | 按 **Ctrl+P** 跳到等待处理的会话，再按 **Ctrl+G** 查看请求。对于普通审批，按 **Y** 允许一次，**N** 拒绝，**Esc** 返回并保留请求。 |
 
 遇到智能体提问或带自定义选项的审批时，按照面板提示作答。也可以先切到其他会话，稍后回来处理。
@@ -37,8 +37,8 @@ paseo-code --demo
 在运行智能体的机器上启动 [Paseo daemon](https://github.com/getpaseo/paseo)。Paseo Code 使用该主机上的服务提供方、模型和工作目录，默认连接 `ws://127.0.0.1:6767/ws`。
 
 ```sh
-ptui --check
-ptui
+pcode --check
+pcode
 ```
 
 第一条命令显示连接状态和会话总数。第二条打开当前目录最近更新的会话。如果没有匹配的会话，直接输入第一条消息。程序优先使用 `PASEO_MODEL`，其次使用上次在这台主机选择的模型。未设置时会弹出模型选择器，按 **Esc** 可保留草稿。按 **F3** 查看会话列表。
@@ -46,28 +46,28 @@ ptui
 连接远程主机时，用 `--url` 指定直连 WebSocket 地址，或设置环境变量 `PASEO_URL`。如果主机需要密码，请通过 `PASEO_PASSWORD` 传入。
 
 ```sh
-ptui --url wss://paseo.example.com/ws --cwd /srv/project
+pcode --url wss://paseo.example.com/ws --cwd /srv/project
 ```
 
-文件补全、Shell 命令和 Git 工作树使用 Paseo 主机。剪贴板、外部编辑器、提示词文件和 Markdown 导出使用运行 `ptui` 的机器。想把桌面截图发给远程智能体，请在本机运行 `ptui` 并连接远程主机。
+文件补全、Shell 命令和 Git 工作树使用 Paseo 主机。剪贴板、外部编辑器、提示词文件和 Markdown 导出使用运行 `pcode` 的机器。想把桌面截图发给远程智能体，请在本机运行 `pcode` 并连接远程主机。
 
 ### 保存多台主机和使用 Relay
 
 可为直连地址或 Paseo 配对链接设置别名。以下 Relay 示例需要先将完整的配对链接或 `relay://` 地址放入本地环境变量 `HOME_PAIRING`。
 
 ```sh
-ptui host add lab 192.168.1.20:6767 --cwd /srv/project
-ptui host add home --from-env HOME_PAIRING --cwd /home/me/project
-ptui host list
-ptui --host home --check
-ptui --host home .
-ptui host use lab
-ptui host use --default
-ptui host remove lab
+pcode host add lab 192.168.1.20:6767 --cwd /srv/project
+pcode host add home --from-env HOME_PAIRING --cwd /home/me/project
+pcode host list
+pcode --host home --check
+pcode --host home .
+pcode host use lab
+pcode host use --default
+pcode host remove lab
 ```
 
 - `host use` 设置以后启动时的默认主机，`--host` 只对本次启动生效。进入界面后用 `/host` 选择主机，或用 `/host lab` 直接切换。`/host @default` 回到 `PASEO_URL` 或本机地址。网络中断后 SDK 会自动重连。
-- `--from-env` 只保存变量名。单独设置密码时加上 `--password-env LAB_PASSWORD`，命名主机不会沿用全局 `PASEO_PASSWORD`。请妥善保管配对链接。无密码的链接也可通过管道传给 `ptui host add home --stdin`，地址和配对信息会写入 `~/.paseo-tui/hosts.json`。
+- `--from-env` 只保存变量名。单独设置密码时加上 `--password-env LAB_PASSWORD`，命名主机不会沿用全局 `PASEO_PASSWORD`。请妥善保管配对链接。无密码的链接也可通过管道传给 `pcode host add home --stdin`，地址和配对信息会写入 `~/.paseo-tui/hosts.json`。
 - 用 `/cd` 浏览主机目录，或用 `/cd /srv/project` 直接打开。保存主机时设置的 `--cwd` 是相对路径的起点。未设置时远程主机从 `~` 开始，需要用 `-c` 精确匹配会话时建议指定主机上的绝对路径。
 
 重连时若服务器 ID 发生变化，客户端会断开连接并暂停发送。请核对地址后再用 `/host` 重新选择主机。如果当前会话从列表中消失，草稿仍保留在原会话。按 **F3** 切换会话，或用 `/restore` 恢复已归档的会话。
@@ -76,17 +76,17 @@ ptui host remove lab
 
 显式传入空的 `--url` 会报错退出，避免脚本中的地址变量为空时把提示词发给默认主机。
 
-`ptui .` 和 `ptui` 都会打开当前目录。用 `ptui ..` 打开上级目录，或用 `ptui ./project` 打开子目录。路径含空格时请加引号。`--cwd .` 与 `.` 使用相同的起始目录，两种写法任选其一。
+`pcode .` 和 `pcode` 都会打开当前目录。用 `pcode ..` 打开上级目录，或用 `pcode ./project` 打开子目录。路径含空格时请加引号。`--cwd .` 与 `.` 使用相同的起始目录，两种写法任选其一。
 
 | 命令 | 用途 |
 | --- | --- |
-| `ptui . -c` | 与 `ptui -c` 一样，继续当前目录最近更新的会话。如果没有匹配项，报错退出。 |
-| `ptui -S` | 打开会话选择器。 |
-| `ptui -S abc123` | 用完整 ID 或唯一前缀跨项目打开会话。 |
-| `ptui -m codex/gpt-5.5` | 使用主机上可用的服务提供方和模型新建会话。 |
-| `ptui . -w fix-login --worktree-base main` | 基于 `main` 创建 Git 工作树并在其中启动。 |
-| `ptui --cwd /srv/project` | 指定主机上的工作目录。 |
-| `ptui -h` / `ptui -V` | 查看帮助或版本。 |
+| `pcode . -c` | 与 `pcode -c` 一样，继续当前目录最近更新的会话。如果没有匹配项，报错退出。 |
+| `pcode -S` | 打开会话选择器。 |
+| `pcode -S abc123` | 用完整 ID 或唯一前缀跨项目打开会话。 |
+| `pcode -m codex/gpt-5.5` | 使用主机上可用的服务提供方和模型新建会话。 |
+| `pcode . -w fix-login --worktree-base main` | 基于 `main` 创建 Git 工作树并在其中启动。 |
+| `pcode --cwd /srv/project` | 指定主机上的工作目录。 |
+| `pcode -h` / `pcode -V` | 查看帮助或版本。 |
 
 长参数分别为 `--continue`、`--session`、`--model` 和 `--prompt`。`-r` / `--resume` 与 `-S` 等效。`-c`、`-S` 和 `-m` 三者只能选一个。
 
@@ -95,18 +95,18 @@ ptui host remove lab
 ### 单次提问
 
 ```sh
-ptui -m codex/gpt-5.5 -p "解释这个项目"
-ptui -c -p "应该先跑哪个测试？"
-git diff | ptui -p --stdin
-ptui -p --file prompt.txt
-ptui -c -p "总结这次改动" --output-format stream-json
+pcode -m codex/gpt-5.5 -p "解释这个项目"
+pcode -c -p "应该先跑哪个测试？"
+git diff | pcode -p --stdin
+pcode -p --file prompt.txt
+pcode -c -p "总结这次改动" --output-format stream-json
 ```
 
 提示词可以来自命令行文本、管道或本地 UTF-8 文件，每次选一种。`-p` 默认新建会话，依次尝试使用 `-m`、环境变量 `PASEO_MODEL`、这台主机上次选择的模型和当前目录最近会话的模型。没有可用默认值时请指定 `-m`。要向已有会话发送消息，请加上 `-c` 或 `-S <id>`。
 
 标准输出默认只包含回复。加上 `--output-format stream-json` 后，每行输出一个 JSON 事件，包括 `assistant`、`tool` 消息和最后一条带会话 ID、恢复命令的 `meta` 事件。工具结果可能包含文件内容，分享日志前请先检查。
 
-出错时，错误信息写入标准错误流，退出码非零。需要审批时，用 `ptui -S <id>` 打开会话处理。CLI 不会自动批准请求。
+出错时，错误信息写入标准错误流，退出码非零。需要审批时，用 `pcode -S <id>` 打开会话处理。CLI 不会自动批准请求。
 
 ## 快捷键与命令
 
@@ -192,11 +192,11 @@ Paseo Code 将偏好设置保存到 `~/.paseo-tui/settings.json`，可通过 `PA
 <details>
 <summary>开发、测试与上游源码</summary>
 
-从 GitHub 安装开发版可运行 `npm install -g --allow-git=root github:KevinZonda/paseo-tui`。从源码运行时可使用以下命令。最后一步 `npm link` 可选，用于在任意目录启动 CLI。修改源码后运行 `npm run build` 重新构建。
+从 GitHub 安装开发版可运行 `npm install -g --allow-git=root github:KevinZonda/paseo-code`。从源码运行时可使用以下命令。最后一步 `npm link` 可选，用于在任意目录启动 CLI。修改源码后运行 `npm run build` 重新构建。
 
 ```sh
-git clone https://github.com/KevinZonda/paseo-tui.git
-cd paseo-tui
+git clone https://github.com/KevinZonda/paseo-code.git
+cd paseo-code
 npm ci
 npm run build
 npm start -- --demo

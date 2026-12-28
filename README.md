@@ -1,10 +1,10 @@
 # Paseo Code
 
-**English** · [简体中文](https://github.com/KevinZonda/paseo-tui/blob/main/README.zh-CN.md)
+**English** · [简体中文](https://github.com/KevinZonda/paseo-code/blob/main/README.zh-CN.md)
 
 A terminal client for [Paseo](https://github.com/getpaseo/paseo). Switch between coding agents, inspect the changes they make, and approve tool requests without losing the message you were typing.
 
-![Paseo Code showing sessions grouped by project, a retry delay fix, its test output, and a draft follow-up](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/workspace-en.png)
+![Paseo Code showing sessions grouped by project, a retry delay fix, its test output, and a draft follow-up](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/workspace-en.png)
 
 *The screenshots use offline sample sessions. The interface defaults to Simplified Chinese. Type `/language en` for English or `/language zh` to switch back.*
 
@@ -17,9 +17,9 @@ npm install -g paseo-code
 paseo-code --demo
 ```
 
-To try it without installing globally, run `npx paseo-code --demo`. After a global install, `ptui`, `paseocode` and `paseo-tui` all run the same CLI. Existing settings and drafts stay in `~/.paseo-tui`.
+To try it without installing globally, run `npx paseo-code --demo`. After installation, `pcode` is shorthand for `paseo-code`. Run `pcode .` to open the current directory.
 
-If you previously installed this project globally from `github:KevinZonda/paseo-tui`, run `npm uninstall -g paseo-tui` first to free the old command names. The npm package named `paseo-tui` belongs to a different project.
+Upgrading from the old GitHub installation? Replace `ptui` and `paseo-tui` in scripts with `pcode`. Existing settings and drafts stay in `~/.paseo-tui`. The npm package named `paseo-tui` belongs to a different project.
 
 Try typing half a message. Press **Tab** to visit the next session, then **Shift+Tab** to come back. Your draft, cursor position, and attached images stay with that session until you quit. Press **Ctrl+O** to see what the agent read or changed.
 
@@ -27,7 +27,7 @@ Try typing half a message. Press **Tab** to visit the next session, then **Shift
 
 | Find a session | Review a request |
 | --- | --- |
-| ![The session picker lists recent conversations and their working directories](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](https://raw.githubusercontent.com/KevinZonda/paseo-tui/main/docs/screenshots/approval-en.png) |
+| ![The session picker lists recent conversations and their working directories](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/approval-en.png) |
 | Press **F3** and type to search. For a persistent project list, press **Ctrl+B** in a terminal at least 88 columns wide. | Press **Ctrl+P** to find a pending request, then **Ctrl+G** to review it. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. |
 
 For a question or a request with custom actions, follow the choices shown in the panel. You can switch to another session while the agent waits for your answer.
@@ -37,8 +37,8 @@ For a question or a request with custom actions, follow the choices shown in the
 Start the [Paseo daemon](https://github.com/getpaseo/paseo) on the machine where your agents run. Paseo Code uses the providers, models, and working directories on that host. The default endpoint is `ws://127.0.0.1:6767/ws`.
 
 ```sh
-ptui --check
-ptui
+pcode --check
+pcode
 ```
 
 The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, type your first message. Paseo Code uses `PASEO_MODEL` or the model you last chose on this host. If neither is set, pick a model to send or press **Esc** to keep your draft. **F3** opens the session list.
@@ -46,28 +46,28 @@ The first command prints the connection status and session count. The second ope
 For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_PASSWORD` if the host requires a password.
 
 ```sh
-ptui --url wss://paseo.example.com/ws --cwd /srv/project
+pcode --url wss://paseo.example.com/ws --cwd /srv/project
 ```
 
-File suggestions, shell commands, and Git worktrees use the Paseo host. The clipboard, external editor, prompt files, and Markdown exports use the machine running `ptui`. To paste desktop screenshots into a remote project, run `ptui` locally and connect to the host.
+File suggestions, shell commands, and Git worktrees use the Paseo host. The clipboard, external editor, prompt files, and Markdown exports use the machine running `pcode`. To paste desktop screenshots into a remote project, run `pcode` locally and connect to the host.
 
 ### Save hosts and connect through Relay
 
 Save a direct address or a Paseo pairing link under a short name. For the Relay example, put the complete pairing link or `relay://` URI in the local environment variable `HOME_PAIRING` first.
 
 ```sh
-ptui host add lab 192.168.1.20:6767 --cwd /srv/project
-ptui host add home --from-env HOME_PAIRING --cwd /home/me/project
-ptui host list
-ptui --host home --check
-ptui --host home .
-ptui host use lab
-ptui host use --default
-ptui host remove lab
+pcode host add lab 192.168.1.20:6767 --cwd /srv/project
+pcode host add home --from-env HOME_PAIRING --cwd /home/me/project
+pcode host list
+pcode --host home --check
+pcode --host home .
+pcode host use lab
+pcode host use --default
+pcode host remove lab
 ```
 
 - `host use` changes the default for future launches. `--host` selects one for this launch. In the TUI, use `/host` or `/host lab` to switch, and `/host @default` for `PASEO_URL` or localhost. The SDK reconnects after a network interruption.
-- `--from-env` stores only the variable name. For a separate password, add `--password-env LAB_PASSWORD`. Named hosts ignore the global `PASEO_PASSWORD`. Keep pairing links private. To save a password-free link from a pipe, use `ptui host add home --stdin`. Saved addresses and pairing data live in `~/.paseo-tui/hosts.json`.
+- `--from-env` stores only the variable name. For a separate password, add `--password-env LAB_PASSWORD`. Named hosts ignore the global `PASEO_PASSWORD`. Keep pairing links private. To save a password-free link from a pipe, use `pcode host add home --stdin`. Saved addresses and pairing data live in `~/.paseo-tui/hosts.json`.
 - Use `/cd` to browse the current host or `/cd /srv/project` to open a directory. A saved `--cwd` becomes the base for relative paths. Without one, a remote host starts at `~`. Use an absolute host path for exact directory matching with `-c`.
 
 If the server ID changes during reconnection, the client disconnects and pauses sending. Verify the endpoint before using `/host` to reconnect. If a session disappears, your draft stays with that session. Press **F3** to switch or use `/restore` to reopen an archived session.
@@ -76,17 +76,17 @@ If the server ID changes during reconnection, the client disconnects and pauses 
 
 An explicitly empty `--url` is an error. This prevents a script with an empty address variable from sending prompts to the default host.
 
-`ptui .` opens the current directory, just like `ptui`. Use `ptui ..` for the parent directory or `ptui ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
+`pcode .` opens the current directory, just like `pcode`. Use `pcode ..` for the parent directory or `pcode ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
 
 | Command | What it does |
 | --- | --- |
-| `ptui . -c` | Continue the latest session in the current directory, just like `ptui -c`. Exit with an error if none exists. |
-| `ptui -S` | Open the session picker. |
-| `ptui -S abc123` | Open an exact session ID or unique prefix across projects. |
-| `ptui -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |
-| `ptui . -w fix-login --worktree-base main` | Start in a new Git worktree based on `main`. |
-| `ptui --cwd /srv/project` | Use a working directory on the host. |
-| `ptui -h` / `ptui -V` | Print help or the installed version. |
+| `pcode . -c` | Continue the latest session in the current directory, just like `pcode -c`. Exit with an error if none exists. |
+| `pcode -S` | Open the session picker. |
+| `pcode -S abc123` | Open an exact session ID or unique prefix across projects. |
+| `pcode -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |
+| `pcode . -w fix-login --worktree-base main` | Start in a new Git worktree based on `main`. |
+| `pcode --cwd /srv/project` | Use a working directory on the host. |
+| `pcode -h` / `pcode -V` | Print help or the installed version. |
 
 The long forms are `--continue`, `--session`, `--model` and `--prompt`. `-r` / `--resume` works like `-S`. Choose one of `-c`, `-S` and `-m`.
 
@@ -95,18 +95,18 @@ Omit the name after `-w` / `--worktree` to generate a branch name. The default b
 ### Run one prompt
 
 ```sh
-ptui -m codex/gpt-5.5 -p "Explain this project"
-ptui -c -p "Which test should I run first?"
-git diff | ptui -p --stdin
-ptui -p --file prompt.txt
-ptui -c -p "Summarize the changes" --output-format stream-json
+pcode -m codex/gpt-5.5 -p "Explain this project"
+pcode -c -p "Which test should I run first?"
+git diff | pcode -p --stdin
+pcode -p --file prompt.txt
+pcode -c -p "Summarize the changes" --output-format stream-json
 ```
 
 Supply the prompt as text, piped input or a local UTF-8 file. By default, `-p` creates a new session. It uses `-m`, then `PASEO_MODEL`, then the model saved for that host, then the latest session's model in this directory. Specify `-m` if none is available. To send to an existing session, add `-c` or `-S <id>`.
 
 By default, stdout contains just the reply. With `--output-format stream-json`, each line is a JSON event. Look for `assistant` and `tool` messages followed by a `meta` event with the session ID and resume command. Tool results can include file contents, so check the stream before sharing logs.
 
-Errors go to stderr and return a nonzero status. If the agent needs approval, open the session with `ptui -S <id>` to review it. The CLI never approves a request automatically.
+Errors go to stderr and return a nonzero status. If the agent needs approval, open the session with `pcode -S <id>` to review it. The CLI never approves a request automatically.
 
 ## Keyboard and commands
 
@@ -192,11 +192,11 @@ Save this Kimi-compatible theme as `~/.paseo-tui/themes/lake.json` and run `/the
 <details>
 <summary>Development and upstream code</summary>
 
-To install the development version from GitHub, run `npm install -g --allow-git=root github:KevinZonda/paseo-tui`. For a local checkout, run the following commands. The final step makes the commands available on your PATH and is optional. Run `npm run build` after editing the source.
+To install the development version from GitHub, run `npm install -g --allow-git=root github:KevinZonda/paseo-code`. For a local checkout, run the following commands. The final step makes the commands available on your PATH and is optional. Run `npm run build` after editing the source.
 
 ```sh
-git clone https://github.com/KevinZonda/paseo-tui.git
-cd paseo-tui
+git clone https://github.com/KevinZonda/paseo-code.git
+cd paseo-code
 npm ci
 npm run build
 npm start -- --demo

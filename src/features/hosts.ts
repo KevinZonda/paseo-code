@@ -57,7 +57,7 @@ export class HostSwitcher {
           select: () => choose("@default"),
         },
       ],
-      tr("使用 ptui host add 添加主机", "Add hosts with ptui host add"),
+      tr("使用 pcode host add 添加主机", "Add hosts with pcode host add"),
       true,
     );
   }

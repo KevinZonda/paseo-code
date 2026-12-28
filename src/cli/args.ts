@@ -8,7 +8,7 @@ import type { Agent, Host } from "../core/model.ts";
 import { streamPrompt, type StreamEvent } from "./stream.ts";
 import { createWorktree, validateWorktree } from "../features/worktree.ts";
 
-export const help = `Usage: paseo-code [directory] [options]    (also: ptui, paseocode, paseo-tui)
+export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
 
   [directory]          Open a path relative to the host's default directory
 
@@ -23,7 +23,7 @@ export const help = `Usage: paseo-code [directory] [options]    (also: ptui, pas
       --stdin          Read the prompt from stdin with -p
       --file <path>    Read the prompt from a local UTF-8 file with -p
       --output-format <format>  Print text (default) or stream-json with -p
-      --host <name>    Use a saved host (ptui host --help)
+      --host <name>    Use a saved host (pcode host --help)
       --url <url>      Direct endpoint, Relay URI or pairing link
       --check          Check connectivity and count sessions
       --demo           Use an in-memory host
@@ -35,13 +35,13 @@ Without flags, open the latest session in this directory. F3 lists all sessions.
 Use -c or -S <id> to send to an existing session instead.
 Set PASEO_URL and PASEO_PASSWORD to connect to a remote host.
 
-  ptui host add lab 192.168.1.10:6767 --cwd /srv/project
-  ptui --host lab . -c
-  ptui . -c
-  ptui ./project -m codex/gpt-5.5
-  ptui -p "Review this project" --output-format stream-json
-  ptui -c -p "Summarize our progress"
-  git diff | ptui -p --stdin`;
+  pcode host add lab 192.168.1.10:6767 --cwd /srv/project
+  pcode --host lab . -c
+  pcode . -c
+  pcode ./project -m codex/gpt-5.5
+  pcode -p "Review this project" --output-format stream-json
+  pcode -c -p "Summarize our progress"
+  git diff | pcode -p --stdin`;
 
 function validModel(model: string) {
   if (!/^[^/\s]+\/[^/\s]\S*$/.test(model))

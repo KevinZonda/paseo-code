@@ -1,6 +1,6 @@
 import type { Agent, Host, Line, Listener, Photo, Behavior } from "../core/model.ts";
 
-export const demoCwd = "~/BetterPaseo/PaseoTUI";
+export const demoCwd = "~/BetterPaseo/paseo-code";
 
 export class DemoHost implements Host {
   private list: Listener = () => {};
