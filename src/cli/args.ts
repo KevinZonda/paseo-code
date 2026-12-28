@@ -1,5 +1,11 @@
 import { findSession, type Launch } from "../core/selection.ts";
-import { enableYolo, yoloMode } from "../core/permissions.ts";
+import {
+  enableYolo,
+  yoloHint,
+  yoloMode,
+  type PermissionMode,
+} from "../core/permissions.ts";
+import { flat } from "../ui/view.ts";
 import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -17,8 +23,10 @@ export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
   -S, --session [id]   Pick a session or open an ID / unique prefix
   -r, --resume [id]    Alias for --session
   -m, --model <name>   Start a new session with provider/model
-      --yolo, -yolo    Use the provider's unattended mode for the launch session
-                       Tools may run without approval. The session can retain this mode.
+      --yolo, -yolo    Use the provider's unattended mode for the launch session.
+                       The provider sets the scope. File edits and commands may run
+                       without approval. The session can retain this mode after exit.
+                       With -p, the selected mode is reported on stderr.
   -w, --worktree [name]  Create a Git worktree on the host
       --worktree-base <ref>  Use a starting ref with -w
       --cwd <path>     Working directory on the selected host
@@ -194,10 +202,11 @@ export async function runPrompt(
 ) {
   const latest = findSession(agents, launch);
   let id: string;
+  let mode: PermissionMode | undefined;
   if (latest && (launch.continue || launch.session)) {
     if (latest.pendingPermissions.length || latest.status === "running")
       throw Error("Session is busy or needs approval: " + latest.id);
-    if (launch.yolo) await enableYolo(host, latest);
+    if (launch.yolo) mode = await enableYolo(host, latest);
     id = latest.id;
   } else {
     const model =
@@ -215,9 +224,10 @@ export async function runPrompt(
             launch.worktree || undefined,
             launch.worktreeBase,
           );
-    const mode = launch.yolo ? await yoloMode(host, model, cwd) : undefined;
-    id = await host.create(model, cwd, mode);
+    if (launch.yolo) mode = await yoloMode(host, model, cwd);
+    id = await host.create(model, cwd, mode?.id);
   }
+  if (mode) console.error(flat(yoloHint(mode)));
   const messageId = randomUUID();
   const run = () => host.run(id, prompt, messageId, launch.hostName);
   return emit

@@ -28,9 +28,9 @@ Try typing half a message. Press **Tab** to visit the next session, then **Shift
 | Find a session | Review a request |
 | --- | --- |
 | ![The session picker lists recent conversations and their working directories](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/approval-en.png) |
-| Press **F3** and type to search. For a persistent project list, press **Ctrl+B** in a terminal at least 88 columns wide. | Press **Ctrl+P** to find a pending request, then **Ctrl+G** to review it. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. |
+| Press **F3** and type to search. For a persistent project list, press **Ctrl+B** in a terminal at least 88 columns wide. | Press **Ctrl+P** to jump to a pending request. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. Press **Ctrl+G** to reopen it. |
 
-For a question or a request with custom actions, follow the choices shown in the panel. You can switch to another session while the agent waits for your answer.
+Requests open automatically when the current session's input box is empty and focused. While editing a draft, press **Ctrl+G** when you're ready to review the request. For questions and custom choices, follow the panel prompts.
 
 ## Connect to Paseo
 
@@ -89,7 +89,7 @@ An explicitly empty `--url` is an error. This prevents a script with an empty ad
 | `pcode --cwd /srv/project` | Use a working directory on the host. |
 | `pcode -h` / `pcode -V` | Print help or the installed version. |
 
-**Use `--yolo` only in a trusted workspace.** The agent may edit files and run commands without asking. The host can retain this setting for that session after you quit. Use `/permission` to change it. Switching sessions or hosts does not apply the flag again.
+**Use `--yolo` only in a trusted workspace.** The provider determines which actions can run without approval, including file edits and commands. Check the mode name, ID and any provider description in the status bar. With `-p`, this information goes to stderr. The host can retain the setting after you quit. Use `/permission` to change it. Switching sessions or hosts does not apply the flag again.
 
 You can combine it with `-m`, `-c`, `-S <id>` or `-p`. For example, `pcode -c --yolo` changes the latest session in this directory. If the provider offers no unattended mode or rejects the change, the CLI reports the error without sending the prompt. Existing approval requests still require a response.
 
@@ -125,7 +125,7 @@ Type `/` for local commands and any commands or skills the session reports. Pres
 | Edit a draft | **Shift+Enter** inserts a line break in supported terminals · **Ctrl+E** or `/edit` opens an external editor |
 | Attach an image | **Ctrl+V** or `/image` · **Alt+V** also works on Windows · `/clear-images` removes pending images |
 | Send or steer | **Enter** queues a message if busy · **Ctrl+S** or `/steer <message>` adds guidance to the active turn |
-| Stop generation | Press **Esc** in the input box during a turn or use `/stop` |
+| Stop generation | Press **Ctrl+C** or **Esc** in the input box during a turn or use `/stop` |
 | Manage queued messages | `/queue` lets you withdraw one message or send it along with earlier queued messages |
 | Inspect background work | `/tasks` lists tasks and offers controls when available |
 
@@ -173,7 +173,7 @@ On a connected host, text drafts and up to 100 prompt history entries per sessio
 | Browse updates | **Ctrl+N** focuses updates · Use `/notifications on` or `/notifications off` for desktop alerts |
 | Help and exit | **F1** or `/help` · **Ctrl+Q** or `/quit` |
 
-Use your terminal's paste shortcut for text. **Ctrl+C** copies a selection or exits when nothing is selected. Clipboard actions in the demo still use your local clipboard.
+Use your terminal's paste shortcut for text. **Ctrl+C** copies selected text first. When idle, it clears the current draft and its attachments. With an empty input, press **Ctrl+C** twice to quit. Clipboard actions in the demo still use your local clipboard.
 
 <details>
 <summary>Custom themes and settings</summary>

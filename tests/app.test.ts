@@ -11,6 +11,7 @@ import {
   lastCode,
   lastReply,
   type Photo,
+  type Line,
   type Behavior,
 } from "../src/core/model.ts";
 import { safe } from "../src/ui/view.ts";
@@ -42,14 +43,17 @@ class Fake extends DemoHost {
     await super.send(id, text, images, mode);
   }
 }
-async function fixture(launch?: import("../src/core/selection.ts").Launch) {
+async function fixture(
+  launch?: import("../src/core/selection.ts").Launch,
+  exit = () => {},
+) {
   const term = new VirtualTerminal(106, 32, { matchVisibleWidth: true }),
     host = new Fake();
   const copied: string[] = [];
   const app = new App(
     term,
     host,
-    () => {},
+    exit,
     {
       copy: async (text) => {
         copied.push(text);
@@ -77,6 +81,8 @@ test("responsive layout, help and terminal restoration", async () => {
     if (process.env.PREVIEW) console.log(screen);
     assert.match(screen, /终端输入与剪贴板/);
     assert.match(screen, /欢迎使用 Paseo/);
+    assert.match(screen, /Ctrl\+P 1 待审批/);
+    assert.doesNotMatch(screen, /允许一次/);
     assert.doesNotMatch(screen, /离线草稿/);
     key("\x02");
     assert.match(await view(), /离线草稿/);
@@ -146,6 +152,7 @@ test("large CJK paste stays in its own draft, expands once and sends to the righ
     const data = "示例😃\n".repeat(25000) + "结束";
     paste(data);
     key("\t");
+    key("\x1b");
     paste("另一个会话");
     key("\r");
     await flush();
@@ -199,8 +206,7 @@ test("copy original code, approval confirmation and session creation", async () 
     await flush();
     assert.equal(copied[0], "npm start -- --demo");
     key("\x10");
-    key("\x07");
-    assert.match(await view(), /审批请求/);
+    assert.match(await view(), /Esc 收起并保留请求/);
     paste("y");
     assert.match(await view(), /审批请求/);
     key("n");
@@ -310,7 +316,17 @@ test("approval panel ignores pasted choices and Esc never replies", async () => 
   const { app, paste, key, view, host } = await fixture();
   try {
     key("\x10");
+    assert.match(await view(), /允许一次/);
+    key("\x1b");
+    await host.archive("3");
+    assert.match(await view(), /Ctrl\+G 审批/);
+    key("\x1b[Z");
+    key("\t");
+    assert.match(await view(), /Ctrl\+G 审批/);
     paste("草稿");
+    key("\x1b[Z");
+    key("\t");
+    assert.match(await view(), /草稿/);
     key("\x07");
     paste("1");
     paste("y");
@@ -324,6 +340,52 @@ test("approval panel ignores pasted choices and Esc never replies", async () => 
     key("\r");
     assert.match(await view(), /已拒绝/);
     assert.equal(host.sent.length, 0);
+  } finally {
+    await app.stop();
+  }
+});
+test("a new approval preserves a draft and an idle session opens its next request", async () => {
+  const term = new VirtualTerminal(100, 32, { matchVisibleWidth: true });
+  const host = new DemoHost();
+  const connect = host.connect.bind(host);
+  let publish = (id: string) => {};
+  host.connect = (list) =>
+    connect((agents) => {
+      publish = (id) => {
+        list(
+          agents.map((agent) =>
+            agent.id === "1"
+              ? {
+                  ...agent,
+                  pendingPermissions: [
+                    { id, provider: "codex", kind: "tool", name: "Read" },
+                  ],
+                }
+              : agent,
+          ),
+        );
+      };
+      list(agents);
+    });
+  const app = new App(term, host, () => {});
+  try {
+    await app.start();
+    term.sendInput("draft");
+    publish("first");
+    assert.match(await frame(app.ui, term), /Ctrl\+G 审批/);
+    term.sendInput("y");
+    assert.match(await frame(app.ui, term), /drafty/);
+    term.sendInput("\x07");
+    assert.match(await frame(app.ui, term), /允许一次/);
+    term.sendInput("\x1b");
+    assert.match(await frame(app.ui, term), /drafty/);
+    term.sendInput("\x03");
+    publish("first");
+    assert.match(await frame(app.ui, term), /Ctrl\+G 审批/);
+    publish("next");
+    assert.match(await frame(app.ui, term), /允许一次/);
+    term.sendInput("\t");
+    assert.match(await frame(app.ui, term), /工作区与会话切换/);
   } finally {
     await app.stop();
   }
@@ -403,6 +465,7 @@ test("Composer represents a clipboard image inline and sends only attached image
     key("\x16");
     assert.match(await view(), /image #1.*1×1/);
     key("\t");
+    key("\x1b");
     paste("无图");
     key("\r");
     await view();
@@ -464,7 +527,9 @@ test("the queue and notifications follow the selected Paseo session", async () =
     const second = await view();
     assert.ok(released);
     assert.doesNotMatch(second, /测试排队消息/);
-    assert.match(second, /Ctrl\+G 审批/);
+    assert.match(second, /允许一次/);
+    terminal.sendInput("\x1b");
+    assert.match(await view(), /Ctrl\+G 审批/);
     terminal.sendInput("\x0e");
     await view();
     assert.notEqual(app.ui.getFocusedComponent() instanceof Composer, true);
@@ -484,6 +549,7 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
           agents.map((a) => ({
             ...a,
             status: "running",
+            activeTurn: { turnId: "active", startedAt: null },
             lastUsage: {
               contextWindowUsedTokens: 125,
               contextWindowMaxTokens: 500,
@@ -492,6 +558,20 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
         ),
       );
     }
+    override watch(id: string, receive: (rows: Line[]) => void) {
+      return super.watch(id, (rows) => {
+        const read = rows.find((row) => row.tool);
+        assert.ok(read?.tool);
+        receive([
+          ...rows,
+          {
+            ...read,
+            turnId: "active",
+            tool: { ...read.tool, status: "running", error: null },
+          },
+        ]);
+      });
+    }
   }
   const term = new VirtualTerminal(100, 32, { matchVisibleWidth: true });
   const app = new App(term, new BusyHost(), () => {});
@@ -499,7 +579,7 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
     await app.start();
     await frame(app.ui, term);
     const screen = (await term.flushAndGetViewport()).join("\n");
-    assert.match(screen, /运行中/);
+    assert.match(screen, /正在执行 Read/);
     assert.match(screen, /25%/);
     term.sendInput("\x06");
     await term.flush();
@@ -507,13 +587,13 @@ test("active Paseo turn mounts Kimi activity and shows real context usage", asyn
     await frame(app.ui, term);
     assert.match(
       (await term.flushAndGetViewport()).join("\n"),
-      /运行中/,
+      /正在执行 Read/,
       "Esc closes search before stopping a turn",
     );
     term.sendInput("\x1b");
     await frame(app.ui, term);
     const stopped = (await term.flushAndGetViewport()).join("\n");
-    assert.doesNotMatch(stopped, /运行中/);
+    assert.doesNotMatch(stopped, /正在执行 Read/);
     assert.match(stopped, /已请求停止/);
   } finally {
     await app.stop();
@@ -585,6 +665,93 @@ test("explicit session ID overrides the directory at startup", async () => {
   });
   try {
     assert.match(await view(), /离线草稿/);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("Ctrl+C clears only the current draft and its attachments", async () => {
+  const { app, key, paste, view, host } = await fixture();
+  try {
+    key("\x1b[Z");
+    paste("other session");
+    key("\t");
+    key("\x16");
+    await view(/已附加图片/);
+    paste("draft to clear");
+    key("\x03");
+    assert.doesNotMatch(await view(/已清空输入/), /draft to clear/);
+    paste("new draft");
+    key("\r");
+    await view();
+    assert.equal(host.sent[0]?.text, "new draft");
+    assert.deepEqual(host.sent[0]?.images, []);
+    key("\x1b[Z");
+    assert.match(await view(), /other session/);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("Ctrl+C copies a selection first, then interrupts without clearing the draft", async () => {
+  let exits = 0;
+  const { app, host, key, paste, view } = await fixture(undefined, () => exits++);
+  try {
+    await host.connect((agents) => {
+      agents[0].status = "running";
+    });
+    paste("next turn");
+    app.ui.hasActiveSelection = () => true;
+    let copied = false;
+    app.ui.copyActiveSelectionToClipboard = async () => {
+      copied = true;
+      return true;
+    };
+    key("\x03");
+    assert.ok(copied);
+    assert.match(await view(), /next turn/);
+    app.ui.hasActiveSelection = () => false;
+    key("\x03");
+    assert.match(await view(/已请求停止/), /next turn/);
+    assert.equal(exits, 0);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("Ctrl+C and Ctrl+D require two matching presses, Ctrl+Q exits directly", async () => {
+  for (const shortcut of ["\x03", "\x04", "\x11"]) {
+    let exits = 0;
+    const { app, key, view } = await fixture(undefined, () => exits++);
+    try {
+      key(shortcut);
+      if (shortcut !== "\x11") {
+        await view(/再按一次 Ctrl\+[CD] 退出/);
+        key(shortcut === "\x03" ? "\x04" : "\x03");
+        key(shortcut);
+        key("\x1b[99;5:2u");
+        key("\x1b[99;5:3u");
+        assert.equal(exits, 0);
+        key(shortcut);
+      }
+      assert.equal(exits, 1);
+    } finally {
+      await app.stop();
+    }
+  }
+});
+
+test("Ctrl+C suspends approval without submitting or exiting", async () => {
+  let exits = 0;
+  const { app, key, view } = await fixture(undefined, () => exits++);
+  try {
+    key("\x10");
+    await view(/审批请求/);
+    key("\x03");
+    await view(/Ctrl\+G 审批/);
+    key("\x07");
+    await view(/审批请求/);
+    assert.equal(exits, 0);
   } finally {
     await app.stop();
   }

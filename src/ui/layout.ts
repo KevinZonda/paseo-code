@@ -12,8 +12,9 @@ import {
   type Composer,
 } from "./kimi.ts";
 import type { Session } from "../core/session.ts";
+import type { Line } from "../core/model.ts";
 import type { Transcript } from "./transcript.ts";
-import { row, sidebar, mint, flat } from "./view.ts";
+import { row, sidebar, mint, flat, clip } from "./view.ts";
 import { tr } from "../core/locale.ts";
 
 export class Layout {
@@ -75,7 +76,12 @@ export class Layout {
     this.ui.requestRender();
   }
 
-  refreshDock(queue: string[], approval: boolean, focus: Component | Composer) {
+  refreshDock(
+    queue: string[],
+    approval: boolean,
+    focus: Component | Composer,
+    rows: Line[],
+  ) {
     const {
       activityContainer,
       queueContainer,
@@ -85,18 +91,16 @@ export class Layout {
     } = this.state;
     const running = this.session.active?.status === "running";
     if (running && !this.loader) {
-      this.loader = new MoonLoader(
-        this.ui,
-        "moon",
-        mint,
-        tr("运行中", "Running"),
-      );
+      this.loader = new MoonLoader(this.ui, "moon", mint);
       this.state.activitySpinner = { instance: this.loader, style: "moon" };
       activityContainer.addChild(
         new ActivityPaneComponent({
           mode: "waiting",
           spinner: this.loader,
-          tip: tr("/steer 追加消息", "/steer to follow up"),
+          tip: tr(
+            "Ctrl+S 追加指令 · Ctrl+C 中断",
+            "Ctrl+S to steer · Ctrl+C to stop",
+          ),
         }),
       );
     } else if (!running && this.loader) {
@@ -104,6 +108,18 @@ export class Layout {
       this.loader.dispose();
       this.loader = undefined;
       this.state.activitySpinner = null;
+    }
+    if (this.loader) {
+      const turnId = this.session.active?.activeTurn?.turnId;
+      const current = turnId
+        ? rows.findLast((line) => line.turnId === turnId)
+        : undefined;
+      const tool = current?.tool;
+      const label =
+        tool?.status === "running"
+          ? tr("正在执行 ", "Running ") + clip(flat(tool.name), 40)
+          : tr("运行中", "Running");
+      if (label !== this.loader.currentLabel) this.loader.setLabel(label);
     }
     this.state.queuedMessages = queue.map((text) => ({
       text: flat(text),

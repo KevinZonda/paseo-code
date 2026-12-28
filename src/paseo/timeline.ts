@@ -10,18 +10,19 @@ export function project(page: Page): Line[] {
   for (const { item, seqStart: seq, turnId } of page.entries) {
     switch (item.type) {
       case "assistant_message":
-        rows.push({ seq, role: "assistant", text: item.text });
+        rows.push({ seq, turnId, role: "assistant", text: item.text });
         break;
       case "user_message":
         rows.push({
           seq,
+          turnId,
           role: "user",
           text: item.text || tr("[附件]", "[attachment]"),
           messageId: item.messageId,
         });
         break;
       case "reasoning":
-        rows.push({ seq, role: "thinking", text: item.text });
+        rows.push({ seq, turnId, role: "thinking", text: item.text });
         break;
       case "tool_call":
         rows.push({
@@ -33,19 +34,26 @@ export function project(page: Page): Line[] {
         });
         break;
       case "error":
-        rows.push({ seq, role: "error", text: item.message });
+        rows.push({ seq, turnId, role: "error", text: item.message });
         break;
-      case "todo":
+      case "todo": {
+        const current = item.items.find(
+          (task) => task.status === "in_progress",
+        );
+        const step = current?.activeForm || current?.text;
         rows.push({
           seq,
+          turnId,
           role: "note",
           text:
             tr("任务  ", "Tasks  ") +
             item.items.filter((t) => t.completed).length +
             " / " +
-            item.items.length,
+            item.items.length +
+            (step ? " · " + step.replace(/\s+/g, " ") : ""),
         });
         break;
+      }
     }
   }
   return rows;

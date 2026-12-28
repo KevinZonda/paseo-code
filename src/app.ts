@@ -12,11 +12,19 @@ import {
   ProcessTerminal,
   type Component,
   TuiDomScreen,
+  isKeyRelease,
+  isKeyRepeat,
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
 import { findSession, type Launch } from "./core/selection.ts";
-import { enableYolo, yoloMode } from "./core/permissions.ts";
+import {
+  activeUnattendedMode,
+  enableYolo,
+  yoloHint,
+  yoloMode,
+  type PermissionMode,
+} from "./core/permissions.ts";
 import { clipboard } from "./ui/clipboard.ts";
 import {
   errorText,
@@ -79,7 +87,7 @@ export class App {
   private switcher: HostSwitcher;
   private lastModel?: string;
   private pendingYolo = false;
-  private yoloSession?: { id: string; mode: string };
+  private yoloSession?: { id: string; mode: PermissionMode };
   private rows: Line[] = [];
   private notice = "";
   private operation = 0;
@@ -87,7 +95,7 @@ export class App {
   private showingHelp = false;
   private unsubscribe?: () => void;
   private stopStatus?: () => void;
-  private quitArmed = false;
+  private quitArmed?: "Ctrl+C" | "Ctrl+D" | "Ctrl+Q";
   private clearTimer?: NodeJS.Timeout;
 
   constructor(
@@ -133,7 +141,21 @@ export class App {
       if (key && !this.key(key)) this.editor.typeKey(key);
       this.ui.requestRender();
     };
-    this.editor.onCtrlD = () => this.quit();
+    this.editor.onCtrlC = () => {
+      if (this.active?.status === "running") {
+        void this.interrupt().catch(this.error);
+        return;
+      }
+      const draft = this.drafts.current;
+      if (this.editor.getText() || draft.photos.length) {
+        this.drafts.clearImages(draft);
+        this.editor.setText("");
+        this.notify(tr("已清空输入", "Input cleared"));
+        return;
+      }
+      this.quit("Ctrl+C");
+    };
+    this.editor.onCtrlD = () => this.quit("Ctrl+D");
     this.editor.onToggleToolExpand = () => {
       this.transcript.container.toggleToolOutputExpansion();
     };
@@ -208,9 +230,16 @@ export class App {
       ? await yoloMode(this.host, model, cwd)
       : undefined;
     if (!current()) throw Error("Session creation cancelled");
-    const id = await this.host.create(model, cwd, mode);
+    const id = await this.host.create(model, cwd, mode?.id);
     if (mode) this.yoloSession = { id, mode };
     return id;
+  }
+  private get unattendedMode() {
+    return activeUnattendedMode(
+      this.host,
+      this.active,
+      this.yoloSession?.id === this.id ? this.yoloSession.mode : undefined,
+    );
   }
   private refreshHint() {
     const a = this.active;
@@ -225,14 +254,20 @@ export class App {
       this.launch?.hostName ? status + " · " + this.launch.hostName : status,
       a ? name(a) : "Paseo",
     ];
-    const mode = a?.currentModeId ?? a?.runtimeInfo?.modeId;
-    if (
-      this.pendingYolo ||
-      (this.yoloSession?.id === this.id &&
-        (!mode || this.yoloSession.mode === mode)) ||
-      a?.availableModes?.some((m) => m.id === mode && m.isUnattended)
-    )
-      parts.unshift("YOLO");
+    const unattended = this.unattendedMode;
+    if (this.pendingYolo || unattended)
+      parts.unshift(flat(yoloHint(unattended)));
+
+    const backgroundApprovals = this.agents.filter(
+      (agent) => agent.id !== this.id && agent.pendingPermissions.length,
+    ).length;
+    if (backgroundApprovals)
+      parts.push(
+        tr(
+          `Ctrl+P ${backgroundApprovals} 待审批`,
+          `Ctrl+P ${backgroundApprovals} pending`,
+        ),
+      );
 
     this.state.footer.setTransientHint(this.notice ? flat(this.notice) : null);
     this.state.footer.setWarningHint(
@@ -246,18 +281,20 @@ export class App {
       this.queue,
       !!this.approvals.request,
       this.panel ?? this.editor,
+      this.rows,
     );
     this.refreshHint();
   }
   private notify = (msg: string) => {
     if (this.stopped) return;
     clearTimeout(this.clearTimer);
+    this.quitArmed = undefined;
     this.notice = msg;
     this.refreshHint();
     this.ui.requestRender();
     this.clearTimer = setTimeout(() => {
       this.notice = "";
-      this.quitArmed = false;
+      this.quitArmed = undefined;
       this.refreshHint();
       this.ui.requestRender();
     }, 4500);
@@ -273,6 +310,7 @@ export class App {
   }
   private showPanel(panel?: Component) {
     this.operation++;
+    this.cancelQuit();
     if (this.panel !== panel) void this.disposePanel().catch(this.error);
     this.panel = panel;
     const view = panel ?? this.editor;
@@ -313,7 +351,7 @@ export class App {
       if (sidebarChanged) this.layout.setSidebar(next.sidebar);
       // The layout already requested a frame. Keep the previous frame for diffing.
       if (palette === null) return;
-      syncSession(this.state, this.active, next);
+      syncSession(this.state, this.active, next, !!this.unattendedMode);
       currentTheme.setPalette(
         next.theme === "auto" ? getBuiltInPalette(this.detected) : palette,
       );
@@ -340,7 +378,7 @@ export class App {
     this.ui.requestRender(true);
   }
   private display() {
-    syncSession(this.state, this.active, this.settings);
+    syncSession(this.state, this.active, this.settings, !!this.unattendedMode);
     const p = this.active?.pendingPermissions.find(
       (p) => p.id === this.approvals.request?.id,
     );
@@ -348,6 +386,20 @@ export class App {
       this.approvals.reset();
       this.showPanel();
       this.ui.scrollToBottom();
+    }
+    // Never redirect a draft or a modal's keystrokes to an approval choice.
+    if (
+      !this.panel &&
+      !this.showingHelp &&
+      !this.opening &&
+      !this.session.blockedReason &&
+      !this.drafts.current.busy &&
+      this.ui.getFocusedComponent() === this.editor &&
+      !this.editor.getText() &&
+      !this.editor.isShowingAutocomplete()
+    ) {
+      const next = this.approvals.next();
+      if (next) return this.approvals.open(this.context(), next);
     }
     let content = this.rows;
     if (p) content = waiting(requestText(p));
@@ -369,7 +421,7 @@ export class App {
     this.refreshDock();
     this.ui.requestRender();
   }
-  private select(id: string, force = false) {
+  private select(id: string, force = false, pickSession = false) {
     if (this.stopped || (!force && id === this.id)) return;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
@@ -389,8 +441,9 @@ export class App {
       ? waiting(tr("正在载入时间线…", "Loading conversation…"))
       : blank;
     this.showPanel();
+    if (pickSession) this.browser.show(this.context());
     this.display();
-    this.ui.scrollToBottom();
+    if (!this.approvals.request) this.ui.scrollToBottom();
     if (id)
       this.unsubscribe = watchSession(this.host, id, {
         queue: (items) => {
@@ -416,21 +469,42 @@ export class App {
       });
   }
   private key(data: string): boolean {
-    if (matchesKey(data, "ctrl+c") && this.ui.hasActiveSelection()) {
+    const quitKey = matchesKey(data, "ctrl+c")
+      ? "Ctrl+C"
+      : matchesKey(data, "ctrl+q")
+        ? "Ctrl+Q"
+        : matchesKey(data, "ctrl+d")
+          ? "Ctrl+D"
+          : undefined;
+    // Input listeners see Kitty release and repeat events before the editor.
+    if (quitKey && (isKeyRelease(data) || isKeyRepeat(data))) return true;
+    const copySelection = quitKey === "Ctrl+C" && this.ui.hasActiveSelection();
+    if (this.quitArmed !== quitKey || copySelection) this.cancelQuit();
+    if (copySelection) {
       void this.ui.copyActiveSelectionToClipboard();
       return true;
     }
-    if (matchesKey(data, "ctrl+q") || matchesKey(data, "ctrl+c")) {
+    if (quitKey === "Ctrl+Q") {
       this.quit();
       return true;
     }
     if (!this.session.ready || this.opening) return true;
-    this.quitArmed = false;
     if (this.panel) {
-      if (matchesKey(data, "escape")) {
+      if (quitKey === "Ctrl+C" || matchesKey(data, "escape")) {
         if (this.approvals.request) this.approvals.close();
         else this.showPanel();
         return true;
+      }
+      const request = this.approvals.request;
+      if (request && matchesKey(data, "ctrl+p")) {
+        this.browser.cycle(1, true);
+        return true;
+      }
+      if (request && request.kind !== "question") {
+        if (matchesKey(data, "tab") || matchesKey(data, "shift+tab")) {
+          this.browser.cycle(matchesKey(data, "tab") ? 1 : -1);
+          return true;
+        }
       }
       return this.approvals.key(data);
     }
@@ -464,7 +538,7 @@ export class App {
       case "closeHelp":
         this.showingHelp = false;
         this.display();
-        this.ui.scrollToBottom();
+        if (!this.approvals.request) this.ui.scrollToBottom();
         break;
       case "approve": {
         const p = this.active?.pendingPermissions[0];
@@ -591,16 +665,27 @@ export class App {
       },
     };
   }
-  private quit() {
-    if (this.drafts.unsaved() && !this.quitArmed) {
-      this.quitArmed = true;
-      this.notify(
-        tr(
-          "还有未完成的操作或附件，再按一次 Ctrl+Q 退出",
-          "Unsaved changes or actions in progress. Press Ctrl+Q again to exit.",
-        ),
-      );
-    } else this.exit();
+  private cancelQuit() {
+    if (!this.quitArmed) return;
+    this.quitArmed = undefined;
+    this.notice = "";
+    this.refreshHint();
+    this.ui.requestRender();
+  }
+  private quit(key: "Ctrl+C" | "Ctrl+D" | "Ctrl+Q" = "Ctrl+Q") {
+    const unsaved = this.drafts.unsaved();
+    if (this.quitArmed === key || (key === "Ctrl+Q" && !unsaved)) {
+      this.exit();
+      return;
+    }
+    const hint = tr(`再按一次 ${key} 退出`, `Press ${key} again to exit.`);
+    this.notify(
+      unsaved
+        ? tr("还有未完成的操作或附件，", "Unsaved changes or actions in progress. ") +
+          hint
+        : hint,
+    );
+    this.quitArmed = key;
   }
   private async photo() {
     const d = this.drafts.current;
@@ -791,6 +876,7 @@ export class App {
       if (this.stopped) return;
       if (this.session.ready) notifyChanges(this.state, this.agents, agents);
       const change = this.session.update(agents);
+      this.approvals.reconcile(agents);
       if (!this.session.ready) return;
       if (change === "arrived") {
         configureEditor(this.editor, this.host, this.active);
@@ -838,9 +924,9 @@ export class App {
     if (this.stopped) return;
     // The create response and the catalog update may arrive in either order.
     if (launch?.model) this.remember(launch.model);
-    this.select(id ?? "", true);
-    if (launch?.session === "") this.browser.show(this.context());
-    else if (launch?.worktree !== undefined && !id)
+    const pickSession = launch?.session === "";
+    this.select(id ?? "", true, pickSession);
+    if (!pickSession && launch?.worktree !== undefined && !id)
       await models(this.context(), "/new", "").catch(this.error);
   }
   async stop() {

@@ -1,9 +1,30 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { setImmediate as flush } from "node:timers/promises";
-import { watchTimeline } from "../src/paseo/timeline.ts";
+import { project, watchTimeline } from "../src/paseo/timeline.ts";
 
 type Timeline = Parameters<typeof watchTimeline>[0];
+
+test("task progress shows the current step only when reported by the host", () => {
+  const items = [
+    { text: "Read", completed: true },
+    {
+      text: "Test",
+      completed: false,
+      status: "in_progress",
+      activeForm: "Running tests",
+    },
+  ];
+  const page = {
+    entries: [
+      { seqStart: 1, turnId: "a", item: { type: "todo", items } },
+      { seqStart: 2, turnId: "b", item: { type: "todo", items: [items[0]] } },
+    ],
+  } as Parameters<typeof project>[0];
+  const rows = project(page);
+  assert.match(rows[0].text, /1 \/ 2 · Running tests/);
+  assert.match(rows[1].text, /1 \/ 1$/);
+});
 
 test("timeline coalesces updates, resyncs after reconnect and ignores late results after switching", async (t) => {
   t.mock.timers.enable({ apis: ["setTimeout"] });

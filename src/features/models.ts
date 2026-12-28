@@ -1,18 +1,17 @@
-import type {
-  PaseoProviderModelsResult,
-  PaseoProviderModesResult,
-} from "@getpaseo/client";
+import type { PaseoProviderModelsResult } from "@getpaseo/client";
 import { ModelSelectorComponent } from "#/tui/components/dialogs/model-selector";
 import type { FeatureContext } from "./feature.ts";
 import { ChoicePickerComponent } from "../ui/kimi.ts";
 import { tr } from "../core/locale.ts";
 import type { Agent } from "../core/model.ts";
-import { permissionModes } from "../core/permissions.ts";
+import { permissionModes, type PermissionMode } from "../core/permissions.ts";
 import { flat } from "../ui/view.ts";
 
 type Model = NonNullable<PaseoProviderModelsResult["models"]>[number];
-type Mode = NonNullable<PaseoProviderModesResult["modes"]>[number];
-type Choice = Pick<Mode, "id" | "label" | "description" | "isUnattended">;
+type Choice = Pick<
+  PermissionMode,
+  "id" | "label" | "description" | "isUnattended"
+>;
 
 function demoModels(): Model[] {
   const thinkingOptions = ["low", "medium", "high"].map((id) => ({
@@ -127,7 +126,7 @@ async function choose(
   );
 }
 
-function planning(mode: Mode) {
+function planning(mode: PermissionMode) {
   return (
     mode.colorTier === "planning" ||
     mode.id === "plan" ||

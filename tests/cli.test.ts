@@ -220,6 +220,7 @@ test("npm exposes only paseo-code and pcode and help advertises both", () => {
   const help = cli(["--help"]);
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /^Usage: paseo-code .*\bpcode\b/);
+  assert.match(help.stdout, /--yolo[\s\S]*without approval[\s\S]*stderr/);
   assert.doesNotMatch(help.stdout, /\b(ptui|paseo-tui|paseocode)\b/);
 });
 
@@ -239,8 +240,11 @@ test("CLI keeps stdout clean for scripts and reports failures on stderr", () => 
 });
 
 test("stream-json CLI emits JSON records only, including the resume hint", () => {
-  const result = cli(["-c", "-p", "hello", "--output-format", "stream-json"]);
+  const result = cli([
+    "-c", "--yolo", "-p", "hello", "--output-format", "stream-json",
+  ]);
   assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /YOLO.*May skip approval.*full-access/);
   const records = result.stdout
     .trim()
     .split(/\r?\n/)

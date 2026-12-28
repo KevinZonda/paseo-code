@@ -8,10 +8,29 @@ type Request = Agent["pendingPermissions"][number];
 
 export class ApprovalController {
   private answering = new Set<string>();
+  private deferred = new Map<string, string>();
   private pending?: { ctx: FeatureContext; request: Request; id: string };
   constructor(private session: Session) {}
   get request() {
     return this.pending?.request;
+  }
+  // Keep Esc effective across session switches, but forget resolved requests.
+  reconcile(agents: Agent[]) {
+    for (const [id, requestId] of this.deferred) {
+      const agent = agents.find((a) => a.id === id);
+      if (!agent?.pendingPermissions.some((p) => p.id === requestId))
+        this.deferred.delete(id);
+    }
+  }
+  next() {
+    const id = this.session.id;
+    const request = this.session.active?.pendingPermissions[0];
+    if (
+      request &&
+      this.deferred.get(id) !== request.id &&
+      !this.answering.has(id)
+    )
+      return request;
   }
   reset() {
     this.pending = undefined;
@@ -20,6 +39,7 @@ export class ApprovalController {
     const live = this.pending;
     this.reset();
     if (!live?.ctx.current()) return;
+    this.deferred.set(live.id, live.request.id);
     live.ctx.show();
     live.ctx.refresh();
     live.ctx.ui.scrollToBottom();
@@ -84,6 +104,9 @@ export class ApprovalController {
     void ctx.host
       .answer(id, request.id, response)
       .then(() => ctx.notify(tr("已提交审批结果", "Response sent")), ctx.error)
-      .finally(() => this.answering.delete(id));
+      .finally(() => {
+        this.answering.delete(id);
+        ctx.refresh();
+      });
   }
 }

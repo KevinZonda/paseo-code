@@ -93,6 +93,7 @@ export function syncSession(
   state: TUIState,
   a: Agent | undefined,
   p: Preferences,
+  unattended = false,
 ) {
   setLocale(p.language);
   const usage = a?.lastUsage;
@@ -159,5 +160,9 @@ export function syncSession(
     copyOnSelect: p.copyOnSelect,
     wheelScrollLines: p.wheelScrollLines,
   };
-  state.footer.setState(state.appState);
+  // Kimi uses "auto" for its Never Ask badge. Provider IDs have their own semantics.
+  state.footer.setState({
+    ...state.appState,
+    permissionMode: unattended ? "auto" : "manual",
+  });
 }

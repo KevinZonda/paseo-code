@@ -82,7 +82,16 @@ export function approvalPanel(
         tool_name: flat(p.name),
         action: flat(p.name),
         description: title,
-        display: approvalDisplay(p),
+        display: [
+          {
+            type: "brief",
+            text: tr(
+              "Esc 收起并保留请求 · Ctrl+G 重新打开",
+              "Esc leave pending · Ctrl+G reopen",
+            ),
+          },
+          ...approvalDisplay(p),
+        ],
         choices: actions.length
           ? actions.map((action) => ({
               label: flat(action.label || action.id),

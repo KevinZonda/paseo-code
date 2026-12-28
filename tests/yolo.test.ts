@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { afterEach, beforeEach, test } from "node:test";
 import { mkdtempSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -11,6 +11,18 @@ import type { Agent } from "../src/core/model.ts";
 import { DemoHost, demoCwd } from "../src/paseo/demo.ts";
 import { remote } from "./remote.ts";
 import { frame } from "./render.ts";
+
+const old = process.env.PASEO_TUI_HOME;
+let home: string;
+beforeEach(() => {
+  home = mkdtempSync(join(tmpdir(), "pcode-yolo-"));
+  process.env.PASEO_TUI_HOME = home;
+});
+afterEach(() => {
+  if (old === undefined) delete process.env.PASEO_TUI_HOME;
+  else process.env.PASEO_TUI_HOME = old;
+  rmSync(home, { recursive: true, force: true });
+});
 
 test("both YOLO spellings work without interpreting literal prompt or path text", () => {
   for (const flag of ["--yolo", "-yolo"]) {
@@ -109,15 +121,7 @@ test("unsupported, busy, stale or denied YOLO sessions never receive a prompt", 
   );
 });
 
-test("YOLO belongs to the launch session, including deferred creation, and does not follow Tab", async (t) => {
-  const home = mkdtempSync(join(tmpdir(), "pcode-yolo-"));
-  const old = process.env.PASEO_TUI_HOME;
-  process.env.PASEO_TUI_HOME = home;
-  t.after(() => {
-    if (old === undefined) delete process.env.PASEO_TUI_HOME;
-    else process.env.PASEO_TUI_HOME = old;
-    rmSync(home, { recursive: true, force: true });
-  });
+test("YOLO belongs to the launch session, including deferred creation, and does not follow Tab", async () => {
   for (const launch of [
     { cwd: demoCwd, session: "1" },
     { cwd: demoCwd, model: "codex/gpt-5.5" },
@@ -130,16 +134,92 @@ test("YOLO belongs to the launch session, including deferred creation, and does 
     });
     try {
       await app.start();
-      await frame(app.ui, term, /YOLO/);
+      const screen = await frame(app.ui, term, /YOLO/);
+      assert.match(screen, /YOLO · 可能免审批/);
       if (launch.cwd === "/empty") {
+        assert.match(screen, /新会话待选模型/);
+        assert.doesNotMatch(screen, /完全自动/);
         term.sendInput("\x1b[200~/new codex/gpt-5.5\x1b[201~");
         term.sendInput("\r");
-        assert.match(await frame(app.ui, term, /新会话/), /YOLO/);
-      }
+        assert.match(await frame(app.ui, term, /新会话/), /YOLO.*full-access/);
+      } else assert.match(screen, /full-access/);
+      assert.match(await frame(app.ui, term), /完全自动 +codex \/ gpt-5\.5/);
       term.sendInput("\t");
-      assert.doesNotMatch(await frame(app.ui, term), /YOLO/);
+      assert.doesNotMatch(await frame(app.ui, term), /YOLO|完全自动/);
     } finally {
       await app.stop();
     }
+  }
+});
+
+test("the footer reports the provider's unattended scope and clears it on a mode change", async () => {
+  const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
+  const host = new DemoHost();
+  const connect = host.connect.bind(host);
+  host.connect = (list) =>
+    connect((agents) => {
+      agents[0].availableModes = [
+        { id: "default", label: "Default" },
+        {
+          id: "custom",
+          label: "Project access",
+          description: "Writes only\ninside the project",
+          isUnattended: true,
+        },
+      ];
+      list(agents);
+    });
+  const app = new App(term, host, () => {}, undefined, {
+    cwd: demoCwd,
+    session: "1",
+    yolo: true,
+  });
+  try {
+    await app.start();
+    const screen = await frame(app.ui, term);
+    assert.match(
+      screen,
+      /YOLO.*Project access \(custom\).*Writes only inside the project/,
+    );
+    term.sendInput("\x1b[200~/permission default\x1b[201~");
+    term.sendInput("\r");
+    assert.doesNotMatch(await frame(app.ui, term, /default/), /YOLO|完全自动/);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("Never Ask precedes the model only for the active unattended mode", async () => {
+  const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
+  const host = new DemoHost();
+  const connect = host.connect.bind(host);
+  host.connect = (list) =>
+    connect((agents) => {
+      agents[0].currentModeId = "auto";
+      agents[0].availableModes = [
+        { id: "auto", label: "Auto", isUnattended: false },
+        { id: "custom", label: "Custom", isUnattended: true },
+      ];
+      list(agents);
+    });
+  const app = new App(term, host, () => {});
+  const submit = (command: string) => {
+    term.sendInput("\x1b[200~" + command + "\x1b[201~");
+    term.sendInput("\r");
+  };
+  try {
+    await app.start();
+    submit("/language en");
+    const initial = await frame(app.ui, term, /Welcome to Paseo/);
+    assert.doesNotMatch(initial, /Never Ask/);
+    submit("/permission custom");
+    const screen = await frame(app.ui, term, /custom/);
+    assert.match(screen, /Never Ask +codex \/ gpt-5\.5/);
+    const lines = screen.split("\n");
+    const row = lines.findIndex((line) => line.includes("Never Ask"));
+    const column = lines[row].indexOf("Never Ask");
+    assert.equal(term.getCell(column, row).bold, true);
+  } finally {
+    await app.stop();
   }
 });
