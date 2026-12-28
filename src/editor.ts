@@ -12,71 +12,7 @@ import type { Agent, Host } from "./model.ts";
 import { tr } from "./locale.ts";
 import { flat } from "./view.ts";
 
-const aliases = new Map([
-  ["resume", "sessions"],
-  ["export", "export-md"],
-  ["title", "rename"],
-  ["tasks", "task"],
-]);
-export function commandName(word: string) {
-  if (word.startsWith("/"))
-    for (const [name, alias] of aliases)
-      if (word === "/" + alias) return "/" + name;
-  return word;
-}
-
-function localCommands(): SlashAutocompleteCommand[] {
-  return [
-    ["resume", "浏览 Paseo 会话", "Browse Paseo sessions"],
-    ["settings", "界面设置", "Interface settings"],
-    ["theme", "选择主题", "Choose a theme"],
-    ["sidebar", "切换会话栏", "Toggle the sidebar"],
-    ["help", "快捷键与命令", "Shortcuts and commands"],
-    ["find", "查找会话", "Find a session"],
-    ["new", "新建会话", "Create a session"],
-    ["steer", "追加消息", "Steer the active turn"],
-    ["image", "粘贴图片", "Paste an image"],
-    ["clear-images", "移除图片", "Remove attached images"],
-    ["copy", "复制回复", "Copy the latest reply"],
-    ["code", "复制代码", "Copy the latest code block"],
-    ["refresh", "刷新时间线", "Refresh the timeline"],
-    ["quit", "退出", "Quit"],
-    ["model", "选择模型", "Choose a model"],
-    ["effort", "调整推理强度", "Adjust reasoning effort"],
-    ["permission", "权限模式", "Choose a permission mode"],
-    ["plan", "计划模式", "Plan mode"],
-    ["search", "搜索对话内容", "Search the conversation"],
-    ["undo", "撤销对话", "Rewind the conversation"],
-    ["export", "导出对话", "Export the conversation"],
-    ["title", "会话标题", "Session title"],
-    ["tasks", "后台任务", "Background tasks"],
-    ["queue", "管理消息队列", "Manage queued messages"],
-    ["usage", "查看用量", "Show usage"],
-    ["status", "查看状态", "Show status"],
-    ["worktree", "管理 Git 工作树", "Manage Git worktrees"],
-    ["language", "切换语言", "Switch languages"],
-    ["notifications", "桌面通知", "Desktop notifications"],
-    ["edit", "用外部编辑器编辑", "Open an external editor"],
-    ["host", "切换主机", "Switch host"],
-    ["archive", "归档会话", "Archive this session"],
-    ["restore", "恢复归档会话", "Restore archived session"],
-    ["pin", "置顶或取消置顶", "Toggle pin"],
-    ["favorite", "收藏或取消收藏", "Toggle favorite"],
-    ["favorites", "浏览收藏", "Browse favorites"],
-    ["fork", "派生会话", "Fork with current context"],
-    ["compact", "压缩上下文", "Compact context"],
-    ["cd", "选择主机目录", "Choose host directory"],
-    ["git", "Git 状态", "Git status"],
-    ["diff", "查看差异", "View diff"],
-    ["review", "逐个审阅文件", "Review files"],
-    ["changes", "会话修改的文件", "Files modified in this session"],
-    ["stop", "中断当前任务", "Interrupt the active turn"],
-  ].map(([name, zh, en]) => ({
-    name,
-    description: tr(zh, en),
-    aliases: aliases.has(name) ? [aliases.get(name)!] : undefined,
-  }));
-}
+import { localCommands } from "./core/commands.ts";
 
 // Kimi serializes completion requests. Release that queue immediately when
 // typing or switching sessions, even if an older Paseo RPC hasn't returned.
@@ -166,7 +102,7 @@ export class SessionCompletions extends FileMentionProvider {
   constructor(
     private host?: Host,
     private agent?: Agent,
-    private local = localCommands(),
+    private local: SlashAutocompleteCommand[] = localCommands(),
   ) {
     super(
       local,

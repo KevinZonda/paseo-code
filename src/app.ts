@@ -1,3 +1,7 @@
+import { Layout } from "./ui/layout.ts";
+import { shortcut } from "./ui/keyboard.ts";
+import { parseInput } from "./core/commands.ts";
+import { bindCommands } from "./features/commands.ts";
 import { Session } from "./core/session.ts";
 import { Drafts, type FirstPrompt } from "./core/drafts.ts";
 import { menu as showChoices } from "./menu.ts";
@@ -5,14 +9,10 @@ import { savedHosts, target, defaultURL, type HostRoute } from "./hosts.ts";
 import {
   ProcessTerminal,
   type Component,
-  HStack,
   TuiDomScreen,
-  VStack,
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
-import { sessionsCommand, pickDirectory } from "./sessions.ts";
-import { gitCommand } from "./git.ts";
 import { directory, findSession, type Launch } from "./cli.ts";
 import { clipboard } from "./clipboard.ts";
 import {
@@ -23,27 +23,23 @@ import {
   type Host,
   type Line,
 } from "./model.ts";
-import { flat, help, mint, name, row, sidebar } from "./view.ts";
+import { flat, help, name } from "./view.ts";
 
 import { approvalPanel, approvalKey, requestText } from "./approval.ts";
 import { type FeatureContext } from "./feature.ts";
 import { tr } from "./locale.ts";
 import { notifyChanges } from "./notifications.ts";
 import { models } from "./models.ts";
-import { history } from "./history.ts";
-import { tasks } from "./tasks.ts";
 import { editDraft, shell } from "./shell-actions.ts";
-import { worktree, createWorktree } from "./worktree.ts";
+import { createWorktree } from "./worktree.ts";
 import {
   setMarkdownAltScreenActive,
   setMarkdownRenderRequester,
 } from "#/tui/utils/markdown-options";
 import { Transcript } from "./transcript.ts";
 import { createShell, syncSession } from "./shell.ts";
-import { commandName, configureEditor } from "./editor.ts";
+import { configureEditor } from "./editor.ts";
 import {
-  MoonLoader,
-  ActivityPaneComponent,
   type Composer,
   type TUIState,
   setEditorSlot,
@@ -60,21 +56,6 @@ import {
   type Preferences,
 } from "./preferences.ts";
 
-type Command = (ctx: FeatureContext, cmd: string, arg: string) => Promise<void>;
-const commands = new Map<string, Command>();
-for (const cmd of ["/model", "/effort", "/permission", "/plan", "/new"])
-  commands.set(cmd, models);
-for (const cmd of ["/search", "/undo", "/export"]) commands.set(cmd, history);
-for (const cmd of ["/tasks", "/queue", "/title", "/usage", "/status"])
-  commands.set(cmd, tasks);
-commands.set("/worktree", (ctx, _, arg) => worktree(ctx, arg));
-
-for (const cmd of ["/git", "/diff", "/review", "/changes"])
-  commands.set(cmd, gitCommand);
-for (const cmd of ["/archive", "/restore", "/fork", "/compact"])
-  commands.set(cmd, sessionsCommand);
-commands.set("/cd", (ctx, _, arg) => pickDirectory(ctx, arg));
-
 const blank: Line[] = [];
 const waiting = (text: string): Line[] => [{ role: "note", text }];
 
@@ -84,13 +65,12 @@ export class App {
   private editor: Composer;
   private transcript: Transcript;
   private queueStop?: () => void;
-  private side?: Component;
+  private layout: Layout;
   private queue: string[] = [];
   private panel?: Component;
   private settings: Preferences;
   private detected: "dark" | "light" = "dark";
   private stopTracking?: () => void;
-  private loader?: MoonLoader;
   private saving = false;
   private answering = new Set<string>();
   private session: Session;
@@ -158,32 +138,17 @@ export class App {
       void this.submit(text);
     };
     if (warning) this.error(warning);
-    let targets: (string | undefined)[] = [];
-    const side = row((w) => {
-      const pane = sidebar(
-        this.agents,
-        this.id,
-        w,
-        Math.max(1, this.transcript.view.viewportRows || terminal.rows - 6),
-      );
-      targets = pane.targets;
-      return pane.lines;
-    });
-    side.handleMouse = (event) => {
-      if (
-        this.session.ready &&
-        !this.opening &&
-        !this.panel &&
-        event.type === "click" &&
-        event.button === "left" &&
-        targets[event.y]
-      ) {
-        this.select(targets[event.y]!);
-        return { handled: true };
-      }
-    };
-    this.side = side;
-    if (this.settings.sidebar) this.layoutSidebar();
+    this.layout = new Layout(
+      this.ui,
+      this.state,
+      this.transcript,
+      this.session,
+      terminal,
+      (id) => {
+        if (this.session.ready && !this.opening && !this.panel) this.select(id);
+      },
+    );
+    if (this.settings.sidebar) this.layout.setSidebar(true);
     this.ui.addInputListener((data) =>
       this.key(data) ? { consume: true } : undefined,
     );
@@ -225,30 +190,6 @@ export class App {
     this.select(id, true);
     return id;
   }
-  private layoutSidebar() {
-    const root = this.ui.getLayoutRoot();
-    const dock = this.state.dockContainer;
-    if (!(root instanceof VStack) || !dock || !this.side) return;
-    const transcript = this.transcript.view;
-    // Keep Kimi's root identity, layout effects, scroll tracking and dock.
-    root.clear();
-    root.addChild(
-      this.settings.sidebar
-        ? new HStack([
-            {
-              component: this.side,
-              basis: 29,
-              shrink: 0,
-              visible: (v) => v.width >= 88,
-            },
-            { component: transcript, basis: 0, grow: 1, minSize: 1 },
-          ])
-        : transcript,
-      { basis: 0, grow: 1, shrink: 1, minSize: 1 },
-    );
-    root.addChild(dock, { basis: "auto", grow: 0, shrink: 1, minSize: 1 });
-    this.ui.requestRender(true);
-  }
   private refreshHint() {
     const a = this.active;
     const state = this.host.state();
@@ -271,65 +212,11 @@ export class App {
     );
   }
   private refreshDock() {
-    const {
-      activityContainer,
-      queueContainer,
-      queuePane,
-      notifyPanelContainer,
-      notifyPanel,
-    } = this.state;
-    const running = this.active?.status === "running";
-    if (running && !this.loader) {
-      this.loader = new MoonLoader(
-        this.ui,
-        "moon",
-        mint,
-        tr("运行中", "Running"),
-      );
-      this.state.activitySpinner = { instance: this.loader, style: "moon" };
-      activityContainer.addChild(
-        new ActivityPaneComponent({
-          mode: "waiting",
-          spinner: this.loader,
-          tip: tr("/steer 追加消息", "/steer to follow up"),
-        }),
-      );
-    } else if (!running && this.loader) {
-      activityContainer.clear();
-      this.loader.dispose();
-      this.loader = undefined;
-      this.state.activitySpinner = null;
-    }
-    this.state.queuedMessages = this.queue.map((text) => ({
-      text: flat(text),
-    }));
-    queuePane.setOptions({
-      messages: this.state.queuedMessages,
-      isCompacting: false,
-      isStreaming: running,
-      canSteerImmediately: false,
-    });
-    if (this.queue.length && !queueContainer.children.length)
-      queueContainer.addChild(queuePane);
-    if (!this.queue.length) queueContainer.clear();
-    const pending = this.active?.pendingPermissions[0];
-    if (pending && !this.approval) {
-      notifyPanel.upsert({
-        id: "permission",
-        agentId: this.id,
-        agentName: "Paseo",
-        time: Date.now(),
-        text:
-          tr("Ctrl+G 审批 · ", "Ctrl+G Review · ") +
-          flat(pending.title || pending.name),
-      });
-      if (!notifyPanelContainer.children.length)
-        notifyPanelContainer.addChild(notifyPanel);
-    } else {
-      if (notifyPanel.focused) this.ui.setFocus(this.panel ?? this.editor);
-      notifyPanel.remove("permission");
-      notifyPanelContainer.clear();
-    }
+    this.layout.refreshDock(
+      this.queue,
+      !!this.approval,
+      this.panel ?? this.editor,
+    );
     this.refreshHint();
   }
   private notify = (msg: string) => {
@@ -433,7 +320,7 @@ export class App {
       const changed = this.settings.sidebar !== next.sidebar;
       const relocalize = next.language !== this.settings.language;
       this.settings = next;
-      if (changed) this.layoutSidebar();
+      if (changed) this.layout.setSidebar(this.settings.sidebar);
       syncSession(this.state, this.active, next);
       currentTheme.setPalette(
         next.theme === "auto" ? getBuiltInPalette(this.detected) : palette,
@@ -647,104 +534,65 @@ export class App {
       }
       return false;
     }
-    if (this.state.notifyPanel.focused && !matchesKey(data, "ctrl+g"))
-      return false;
-    if (matchesKey(data, "ctrl+n") && this.state.notifyPanel.canFocus()) {
-      this.ui.setFocus(this.state.notifyPanel);
-      this.ui.requestRender();
-      return true;
-    }
-    if (
-      this.editor.isShowingAutocomplete() &&
-      (matchesKey(data, "escape") ||
-        matchesKey(data, "tab") ||
-        matchesKey(data, "shift+tab"))
-    )
-      return false;
-    // Search overlays handle Esc themselves. Only interrupt from the composer.
-    if (
-      this.ui.getFocusedComponent() !== this.editor &&
-      !this.state.notifyPanel.focused
-    )
-      return false;
-    if (
-      matchesKey(data, "escape") &&
-      !this.showingHelp &&
-      this.active?.status === "running"
-    ) {
-      void this.interrupt().catch(this.error);
-      return true;
-    }
-    if (matchesKey(data, "escape") || matchesKey(data, "f1")) {
-      this.showingHelp = !this.showingHelp && matchesKey(data, "f1");
-      this.display();
-      if (this.showingHelp) this.ui.scrollToTop();
-      else this.ui.scrollToBottom();
-      return true;
-    }
-    if (matchesKey(data, "f3")) {
-      this.sessions();
-      return true;
-    }
-    if (matchesKey(data, "f2")) {
-      this.menu();
-      return true;
-    }
-    if (matchesKey(data, "ctrl+b")) {
-      void this.updateSettings({ sidebar: !this.settings.sidebar }).catch(
-        this.error,
-      );
-      return true;
-    }
-    if (matchesKey(data, "tab")) {
-      this.cycle(1);
-      return true;
-    }
-    if (matchesKey(data, "shift+tab")) {
-      this.cycle(-1);
-      return true;
-    }
-    if (matchesKey(data, "ctrl+p")) {
-      this.cycle(1, true);
-      return true;
-    }
-    if (matchesKey(data, "ctrl+g")) {
-      const p = this.active?.pendingPermissions[0];
-      if (!p)
-        this.notify(
-          tr("当前会话没有待审批请求", "No pending request in this session"),
-        );
-      else if (!this.answering.has(this.id)) this.openApproval(p);
-      return true;
-    }
-    if (this.showingHelp) return true;
-    if (matchesKey(data, "alt+c") || matchesKey(data, "alt+b")) {
-      void this.copy(matchesKey(data, "alt+b")).catch(this.error);
-      return true;
-    }
-    if (process.platform === "win32" && matchesKey(data, "ctrl+v")) {
-      void this.photo();
-      return true;
-    }
-    if (this.drafts.current.busy) return true;
-    if (matchesKey(data, "ctrl+e")) {
-      void editDraft(this.context()).catch(this.error);
-      return true;
-    }
-    if (matchesKey(data, "ctrl+s")) {
-      if (this.session.blockedReason) {
-        this.notify(this.session.blockedReason);
+    const action = shortcut(
+      data,
+      this.ui,
+      this.editor,
+      this.state.notifyPanel,
+      this.showingHelp,
+      this.active?.status === "running",
+      this.drafts.current.busy,
+    );
+    switch (action) {
+      case undefined:
+        return false;
+      case "consume":
+        return true;
+      case "notifications":
+        this.ui.setFocus(this.state.notifyPanel);
+        this.ui.requestRender();
+        break;
+      case "previous":
+        this.cycle(-1);
+        break;
+      case "next":
+        this.cycle(1);
+        break;
+      case "pending":
+        this.cycle(1, true);
+        break;
+      case "closeHelp":
+        this.showingHelp = false;
+        this.display();
+        this.ui.scrollToBottom();
+        break;
+      case "approve": {
+        const p = this.active?.pendingPermissions[0];
+        if (!p)
+          this.notify(
+            tr("当前会话没有待审批请求", "No pending request in this session"),
+          );
+        else if (!this.answering.has(this.id)) this.openApproval(p);
+
+        break;
+      }
+      case "steer": {
+        if (this.session.blockedReason) {
+          this.notify(this.session.blockedReason);
+          return true;
+        }
+        const draft = this.editor.getExpandedText().trim();
+        if (draft) {
+          this.editor.setText("");
+          this.editor.addToHistory(draft);
+          void this.submit("/steer " + draft);
+        }
         return true;
       }
-      const draft = this.editor.getExpandedText().trim();
-      if (draft) {
-        this.editor.setText("");
-        this.editor.addToHistory(draft);
-        void this.submit("/steer " + draft);
-      }
-      return true;
+      default:
+        void Promise.resolve(this.execute(action, "")).catch(this.error);
     }
-    return false;
+    return true;
   }
   private async interrupt() {
     const agent = this.active;
@@ -933,149 +781,57 @@ export class App {
     if (!content) throw Error(tr("没有可复制的内容", "Nothing to copy"));
     this.notify(await this.clipIO.copy(content));
   }
-  private async submit(input: string) {
-    const d = this.drafts.current,
-      id = this.id;
-    const { photos, raw } = this.drafts.prepare(input);
-    if (!raw && !photos.length) {
-      this.drafts.clearImages(d);
-      return;
-    }
-    this.notice = "";
-    const [word, ...args] = raw.split(/\s+/);
-    const cmd = commandName(word);
-    const arg = raw.slice(word.length).trim();
-    try {
-      const blocked = this.session.blockedReason;
-      if (
-        blocked &&
-        cmd !== "/host" &&
-        !["/quit", "/help", "/clear-images"].includes(raw)
-      ) {
-        const recovery =
-          this.host.state() !== "identity-changed" &&
-          [
-            "/restore",
-            "/resume",
-            "/find",
-            "/cd",
-            "/new",
-            "/favorites",
-          ].includes(cmd);
-        if (!recovery) {
-          d.editor.setText(input);
-          this.notify(blocked);
-          return;
-        }
-      }
-      if (cmd === "/host") return await this.hosts(arg);
-      if (cmd === "/stop") return await this.interrupt();
-      if (cmd === "/language" || cmd === "/notifications") {
-        const key = cmd.slice(1);
-        if (!arg) this.menu(key);
-        else if (cmd === "/language" && (arg === "zh" || arg === "en"))
-          await this.updateSettings({ language: arg });
-        else if (cmd === "/notifications" && (arg === "on" || arg === "off"))
-          await this.updateSettings({ notifications: arg === "on" });
-        else
-          throw Error(
-            cmd === "/language" ? "/language zh|en" : "/notifications on|off",
-          );
-        return;
-      }
-      if (cmd === "/edit") return await editDraft(this.context());
-      if (raw.startsWith("!") && !raw.startsWith("!!")) {
-        if (photos.length)
-          throw Error(
-            tr("Shell 不支持附件", "Shell commands cannot include attachments"),
-          );
-        return await shell(this.context(), raw.slice(1).trim());
-      }
-      if (cmd === "/new" && arg) {
-        const [provider] = args;
-        if (!provider?.match(/^[^/]+\/.+$/))
-          throw Error(
-            tr(
-              "用法 /new provider/model [目录]",
-              "Usage: /new provider/model [directory]",
-            ),
-          );
-        d.busy = true;
-        const ctx = this.context();
-        return await ctx.create(
-          provider,
-          arg.slice(provider.length).trim() || ctx.cwd,
-        );
-      }
-      const feature = commands.get(cmd);
-      if (feature) {
-        d.busy = true;
-        return await feature(this.context(), cmd, arg);
-      }
-      if (cmd === "/pin" || cmd === "/favorite") {
-        if (!this.active) throw Error(tr("请先选择会话", "Select a session"));
-        const group = cmd === "/pin" ? "pinned" : "favorites",
-          set = this[group];
-        const add = this.host.store?.toggle(id, group) ?? !set.has(id);
-        if (add) set.add(id);
-        else set.delete(id);
-        this.notify(cmd + " · " + (add ? "on" : "off"));
-        return;
-      }
-      if (cmd === "/favorites") {
-        this.sessions("favorites");
-        return;
-      }
-      if (cmd === "/resume") {
-        this.sessions(arg);
-        return;
-      }
-      if (cmd === "/settings") {
-        this.menu();
-        return;
-      }
-      if (cmd === "/theme") {
-        if (args.length) await this.updateSettings({ theme: args.join(" ") });
-        else this.menu("theme");
-        return;
-      }
-      if (cmd === "/sidebar") {
-        await this.updateSettings({ sidebar: !this.settings.sidebar });
-        return;
-      }
-      if (raw === "/quit") {
-        this.quit();
-        return;
-      }
-      if (raw === "/help") {
+  private toggleMark(group: "pinned" | "favorites") {
+    if (!this.active) throw Error(tr("请先选择会话", "Select a session"));
+    const set = this[group],
+      add = this.host.store?.toggle(this.id, group) ?? !set.has(this.id);
+    if (add) set.add(this.id);
+    else set.delete(this.id);
+    this.notify(
+      (group === "pinned" ? "/pin" : "/favorite") +
+        " · " +
+        (add ? "on" : "off"),
+    );
+  }
+  private readonly execute = bindCommands(
+    {
+      host: (arg) => this.hosts(arg),
+      stop: () => this.interrupt(),
+      language: (arg) => {
+        if (!arg) return this.menu("language");
+        if (arg !== "zh" && arg !== "en") throw Error("/language zh|en");
+        return this.updateSettings({ language: arg });
+      },
+      notifications: (arg) => {
+        if (!arg) return this.menu("notifications");
+        if (arg !== "on" && arg !== "off") throw Error("/notifications on|off");
+        return this.updateSettings({ notifications: arg === "on" });
+      },
+      edit: () => editDraft(this.context()),
+      pin: () => this.toggleMark("pinned"),
+      favorite: () => this.toggleMark("favorites"),
+      favorites: () => this.sessions("favorites"),
+      resume: (arg) => this.sessions(arg),
+      settings: () => this.menu(),
+      theme: (arg) =>
+        arg ? this.updateSettings({ theme: arg }) : this.menu("theme"),
+      sidebar: () => this.updateSettings({ sidebar: !this.settings.sidebar }),
+      quit: () => this.quit(),
+      help: () => {
         this.showingHelp = true;
         this.display();
         this.ui.scrollToTop();
-        return;
-      }
-      if (raw === "/refresh") {
-        this.select(id, true);
-        return;
-      }
-      if (raw === "/") {
-        this.notify(tr("使用 /help 查看本地命令", "Type /help for commands"));
-        return;
-      }
-      if (raw === "/image") {
-        await this.photo();
-        return;
-      }
-      if (raw === "/clear-images") {
-        this.drafts.clearImages(d);
+      },
+      refresh: () => this.select(this.id, true),
+      image: () => this.photo(),
+      "clear-images": () => {
+        this.drafts.clearImages(this.drafts.current);
         this.notify(tr("图片已移除", "Images cleared"));
-        return;
-      }
-      if (raw === "/copy" || raw === "/code") {
-        await this.copy(raw === "/code");
-        return;
-      }
-      if (cmd === "/find") {
-        const query = args.join(" ").toLowerCase();
+      },
+      copy: () => this.copy(false),
+      code: () => this.copy(true),
+      find: (arg) => {
+        const query = arg.toLowerCase();
         const target = this.agents.find((a) =>
           [a.id, a.cwd, name(a)].some((s) => s.toLowerCase().includes(query)),
         );
@@ -1087,23 +843,58 @@ export class App {
             ),
           );
         this.select(target.id);
+      },
+    },
+    () => {
+      this.drafts.current.busy = true;
+      return this.context();
+    },
+  );
+  private async submit(input: string) {
+    const d = this.drafts.current,
+      id = this.id;
+    const { photos, raw } = this.drafts.prepare(input);
+    if (!raw && !photos.length) {
+      this.drafts.clearImages(d);
+      return;
+    }
+    this.notice = "";
+    const intent = parseInput(raw);
+    try {
+      const blocked = this.session.blockedReason;
+      if (
+        blocked &&
+        !(
+          intent.kind === "command" &&
+          (intent.recovery === "host" ||
+            (intent.recovery === "session" &&
+              this.host.state() !== "identity-changed"))
+        )
+      ) {
+        d.editor.setText(input);
+        this.notify(blocked);
         return;
       }
-      if (
-        !this.active &&
-        (this.id || this.session.kind === "waiting" || cmd === "/steer")
-      )
+      if (intent.kind === "hint")
+        return this.notify(
+          tr("使用 /help 查看本地命令", "Type /help for commands"),
+        );
+      if (intent.kind === "shell") {
+        if (photos.length)
+          throw Error(
+            tr("Shell 不支持附件", "Shell commands cannot include attachments"),
+          );
+        return await shell(this.context(), intent.text);
+      }
+      if (intent.kind === "command")
+        return await this.execute(intent.name, intent.arg);
+      const { text, mode } = intent;
+      if (!this.active && (this.id || mode === "steer"))
         throw Error(
           tr("会话尚未就绪，请稍后重试", "Session is not ready. Try again."),
         );
-      if (cmd === "/steer" && !args.length)
+      if (mode === "steer" && !text)
         throw Error(tr("用法 /steer 追加内容", "Usage: /steer <message>"));
-      const text =
-        cmd === "/steer"
-          ? raw.slice(6).trimStart()
-          : raw.startsWith("//") || raw.startsWith("!!")
-            ? raw.slice(1)
-            : raw;
       d.busy = true;
       if (!this.active) {
         d.editor.setText(input);
@@ -1118,7 +909,7 @@ export class App {
         id,
         text,
         photos.map((p) => p.image),
-        cmd === "/steer" ? "steer" : "queue",
+        mode,
       );
       this.drafts.clearImages(d);
       if (id === this.id) {
@@ -1226,8 +1017,7 @@ export class App {
     setMarkdownRenderRequester(() => {});
     this.stopTracking?.();
     const disposing = this.disposePanel();
-    this.loader?.dispose();
-    this.state.footer.dispose();
+    this.layout.dispose();
     this.queueStop?.();
     this.transcript.clear();
     this.ui.stop({ preserveScreen: true });
