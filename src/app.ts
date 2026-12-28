@@ -89,6 +89,7 @@ export class App {
   private pendingYolo = false;
   private yoloSession?: { id: string; mode: PermissionMode };
   private rows: Line[] = [];
+  private tabTitle?: string;
   private notice = "";
   private operation = 0;
   private stopping = new Set<string>();
@@ -384,6 +385,12 @@ export class App {
     this.ui.requestRender(true);
   }
   private display() {
+    const title = flat(this.active?.title ?? "").trim() || "pcode";
+    if (title !== this.tabTitle) {
+      if (this.tabTitle === undefined) this.terminal.write("\x1b[22;0t");
+      this.terminal.setTitle(title);
+      this.tabTitle = title;
+    }
     syncSession(this.state, this.active, this.settings, !!this.unattendedMode);
     const p = this.active?.pendingPermissions.find(
       (p) => p.id === this.approvals.request?.id,
@@ -948,6 +955,7 @@ export class App {
     this.layout.dispose();
     this.transcript.clear();
     this.ui.stop({ preserveScreen: true });
+    if (this.tabTitle !== undefined) this.terminal.write("\x1b[23;0t");
     this.unsubscribe?.();
     try {
       await disposing;

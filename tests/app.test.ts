@@ -779,6 +779,34 @@ test("Ctrl+C and Ctrl+D require two matching presses, Ctrl+Q exits directly", as
   }
 });
 
+test("the terminal tab follows the selected session and its title changes", async () => {
+  const term = new VirtualTerminal(100, 32, { matchVisibleWidth: true });
+  const titles: string[] = [];
+  term.setTitle = (title) => titles.push(title);
+  const host = new DemoHost();
+  const connect = host.connect.bind(host);
+  host.connect = (list) =>
+    connect((agents) => {
+      agents[0].title = null;
+      list(agents);
+    });
+  const app = new App(term, host, () => {});
+  try {
+    await app.start();
+    await frame(app.ui, term);
+    term.sendInput("\x1b[200~/title Greeting\x1b[201~");
+    term.sendInput("\r");
+    await frame(app.ui, term, /Greeting/);
+    term.sendInput("\t");
+    await frame(app.ui, term, /允许一次/);
+    term.sendInput("\x1b[Z");
+    await frame(app.ui, term, /Greeting/);
+    assert.deepEqual(titles, ["pcode", "Greeting", "工作区与会话切换", "Greeting"]);
+  } finally {
+    await app.stop();
+  }
+});
+
 test("Ctrl+C suspends approval without submitting or exiting", async () => {
   let exits = 0;
   const { app, key, view } = await fixture(undefined, () => exits++);
