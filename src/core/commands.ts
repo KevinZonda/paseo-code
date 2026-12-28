@@ -32,8 +32,8 @@ const definitions = {
     recovery: "session",
   },
   new: {
-    zh: "新建会话",
-    en: "Create a session",
+    zh: "打开新会话草稿",
+    en: "Open a draft for a new session",
     usage: "[provider/model [path]]",
     recovery: "session",
   },

@@ -41,7 +41,7 @@ pcode --check
 pcode
 ```
 
-The first command prints the connection status and session count. The second starts a new session in the current directory. Paseo Code uses `-m`, then `PASEO_MODEL`, then the model you last chose on this host, then the latest session's model in this directory. If none is available, sending your first message opens the model picker. Press **Esc** to keep your draft. Use `pcode -c` to continue the latest session or **F3** to browse sessions.
+The first command prints the connection status and session count. The second opens a local draft for the current directory. Paseo Code creates the session on the host when you send the first message. Quitting before you send leaves no empty session. Paseo Code uses `-m`, then `PASEO_MODEL`, then the model you last chose on this host, then the latest session's model in this directory. If none is available, sending your first message opens the model picker. Press **Esc** to keep your draft. Use `pcode -c` to continue the latest session or **F3** to browse sessions.
 
 For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_PASSWORD` if the host requires a password.
 
@@ -76,7 +76,7 @@ If the server ID changes during reconnection, the client disconnects and pauses 
 
 An explicitly empty `--url` is an error. This prevents a script with an empty address variable from sending prompts to the default host.
 
-`pcode .` starts a new session in the current directory, just like `pcode`. Use `pcode ..` for the parent directory or `pcode ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
+`pcode .` opens the current directory’s draft, just like `pcode`. Use `pcode ..` for the parent directory or `pcode ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
 
 | Command | What it does |
 | --- | --- |
@@ -84,8 +84,8 @@ An explicitly empty `--url` is an error. This prevents a script with an empty ad
 | `pcode -S` | Pick a session in the current directory. Press **Ctrl+A** to switch between this directory and all sessions. |
 | `pcode --yolo -S` | Open the same picker and request unattended mode for the session you select. |
 | `pcode -S abc123` | Open an exact session ID or unique prefix across projects. |
-| `pcode -m codex/gpt-5.5` | Create a session with a provider and model available on the host. |
-| `pcode --yolo` or `pcode -yolo` | Request the provider's unattended mode for the session you open or create at startup. |
+| `pcode -m codex/gpt-5.5` | Preselect a provider and model for the first message. |
+| `pcode --yolo` or `pcode -yolo` | Request the provider's unattended mode for the session you open at startup or for the first message from the startup draft. |
 | `pcode . -w fix-login --worktree-base main` | Start in a new Git worktree based on `main`. |
 | `pcode --cwd /srv/project` | Use a working directory on the host. |
 | `pcode -h` / `pcode -V` | Print help or the installed version. |
@@ -139,7 +139,7 @@ To run a non-interactive shell command on the host, enter `!git status` and revi
 | Action | Shortcut or command |
 | --- | --- |
 | Browse sessions | **F3** or `/resume` · `/find query` matches a title, path, or ID |
-| Start a session | `/new` opens the picker · `/new provider/model [host directory]` skips it |
+| Open a local draft | `/new` returns to the current directory’s draft · `/new provider/model [host directory]` sets the model and directory |
 | View or rename the session | `/title` or `/title Login fix` |
 | Adjust the agent | `/model` selects a model · `/effort` changes reasoning effort · `/permission` changes permissions · `/plan` toggles plan mode |
 | Check session details | `/status` and `/usage` |
@@ -176,7 +176,9 @@ On a connected host, text drafts and up to 100 prompt history entries per sessio
 
 Use your terminal's paste shortcut for text. **Ctrl+C** copies selected text first. When idle, it clears the current draft and its attachments. With an empty input, press **Ctrl+C** twice to quit. Clipboard actions in the demo still use your local clipboard.
 
-When you quit, the terminal shows a random farewell and a command to resume the selected session, such as `pcode -r <id>`. The command includes the saved host name if you used one. For a direct `--url` connection, replace `<URL>` with the original address. Demo sessions expire on exit.
+Before you send the first message, use `/title`, `/model`, `/effort` and `/permission` to set the title, model, reasoning effort and permissions. If you omit the title, the host can derive it from your first message. Press **Tab** to visit an existing session and **Shift+Tab** to return to the draft.
+
+When you quit, the terminal shows a random farewell. If the selected session exists on the host, you also get a resume command such as `pcode -r <id>`. The command includes the saved host name if you used one. For a direct `--url` connection, replace `<URL>` with the original address. Demo sessions expire on exit.
 
 <details>
 <summary>Custom themes and settings</summary>

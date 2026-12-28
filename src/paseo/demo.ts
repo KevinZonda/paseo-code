@@ -1,4 +1,12 @@
-import type { Agent, Host, Line, Listener, Photo, Behavior } from "../core/model.ts";
+import type {
+  Agent,
+  Host,
+  InitialMessage,
+  Line,
+  Listener,
+  Photo,
+  Behavior,
+} from "../core/model.ts";
 
 export const demoCwd = "~/BetterPaseo/paseo-code";
 
@@ -112,10 +120,18 @@ export class DemoHost implements Host {
     rows.splice(index);
     this.watchers.get(id)?.([...rows]);
   }
-  async create(provider: string, cwd: string, modeId?: string) {
+  async create(
+    provider: string,
+    cwd: string,
+    modeId?: string,
+    initial?: InitialMessage,
+  ) {
     const [name, ...model] = provider.split("/");
-    const id = this.add("新会话", cwd, name, model.join("/"));
-    if (modeId) this.agents.at(-1)!.currentModeId = modeId;
+    const id = this.add(initial?.title || "新会话", cwd, name, model.join("/"));
+    const agent = this.agents.at(-1)!;
+    agent.currentModeId = modeId;
+    agent.thinkingOptionId = initial?.thinkingOptionId;
+    if (initial) await this.send(id, initial.prompt, initial.images, "queue");
     this.list(this.agents.filter((a) => !a.archivedAt));
     return id;
   }

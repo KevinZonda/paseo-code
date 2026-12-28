@@ -21,6 +21,12 @@ export type Agent = Partial<PaseoAgent> &
     | "pendingPermissions"
   >;
 export type Photo = NonNullable<PaseoAgentSendOptions["images"]>[number];
+export interface InitialMessage {
+  prompt: string;
+  images: Photo[];
+  title?: string;
+  thinkingOptionId?: string;
+}
 type Timeline = ReturnType<PaseoClient["agents"]["ref"]>["timeline"];
 type Entry = Awaited<ReturnType<Timeline["refetch"]>>["entries"][number];
 export type Tool = Extract<Entry["item"], { type: "tool_call" }>;
@@ -68,7 +74,12 @@ export interface Host {
     messageId: string,
     hostName?: string,
   ): Promise<string>;
-  create(provider: string, cwd: string, modeId?: string): Promise<string>;
+  create(
+    provider: string,
+    cwd: string,
+    modeId?: string,
+    initial?: InitialMessage,
+  ): Promise<string>;
   answer(
     id: string,
     requestId: string,

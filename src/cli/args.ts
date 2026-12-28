@@ -23,7 +23,7 @@ export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
   -S, --session [id]   Pick a session in this directory (Ctrl+A toggles all)
                        or open an ID / unique prefix
   -r, --resume [id]    Alias for --session
-  -m, --model <name>   Start a new session with provider/model
+  -m, --model <name>   Preselect provider/model for the first message
       --yolo, -yolo    Use the provider's unattended mode for the launch session.
                        The provider sets the scope. File edits and commands may run
                        without approval. The session can retain this mode after exit.
@@ -42,8 +42,8 @@ export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
   -V, --version        Show version
   -h, --help           Show help
 
-By default, start a new session in this directory. Use -c to continue the latest.
-F3 lists all sessions.
+Send your first message to start a new session in this directory.
+Use -c to continue the latest. F3 lists all sessions.
 -p creates a session using -m, PASEO_MODEL, the saved model or the latest session's model.
 Use -c or -S <id> to send to an existing session instead.
 Set PASEO_URL and PASEO_PASSWORD to connect to a remote host.

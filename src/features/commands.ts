@@ -14,8 +14,8 @@ const features = {
   effort: models,
   permission: models,
   plan: models,
-  new: async (ctx, cmd, arg) => {
-    if (!arg) return models(ctx, cmd, arg);
+  new: async (ctx, _, arg) => {
+    if (!arg) return ctx.selectModel(undefined, ctx.cwd);
     const [provider] = arg.split(/\s+/, 1);
     if (!/^[^/]+\/.+$/.test(provider))
       throw Error(
@@ -24,7 +24,10 @@ const features = {
           "Usage: /new provider/model [directory]",
         ),
       );
-    return ctx.create(provider, arg.slice(provider.length).trim() || ctx.cwd);
+    return ctx.selectModel(
+      provider,
+      arg.slice(provider.length).trim() || ctx.cwd,
+    );
   },
   search: history,
   undo: history,

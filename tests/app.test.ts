@@ -863,15 +863,55 @@ test("Ctrl+S steers the draft, and ! opens a separate shell confirmation", async
   }
 });
 
-test("open a new session using the model picker without sending any messages", async () => {
+test("/new opens a local draft and /model opens its picker", async (t) => {
   const { app, key, paste, host, view } = await fixture();
+  const create = t.mock.method(host, "create");
   try {
     paste("/new");
+    key("\r");
+    assert.match(await view(), /输入消息即可新建会话/);
+    paste("/model");
     key("\r");
     assert.match(await view(), /选择模型/);
     key("\r");
     assert.match(await view(), /新会话/);
     assert.equal(host.sent.length, 0);
+    assert.equal(create.mock.callCount(), 0);
+  } finally {
+    await app.stop();
+  }
+});
+
+test("a failed first creation retains the prompt, picture and title for retry", async (t) => {
+  const { app, key, paste, host, view } = await fixture({
+    cwd: "/project",
+    model: "codex/gpt-5.5",
+  });
+  const create = t.mock.method(host, "create");
+  create.mock.mockImplementationOnce(async () => {
+    throw Error("offline");
+  });
+  try {
+    paste("/title My project");
+    key("\r");
+    await view();
+    key("\x16");
+    await flush();
+    paste("describe");
+    key("\r");
+    const failed = await view(/offline/);
+    assert.match(failed, /describe/);
+    assert.equal(host.sent.length, 0);
+    key("\r");
+    await view(/My project/);
+    assert.equal(create.mock.callCount(), 2);
+    assert.deepEqual(
+      create.mock.calls[0].arguments,
+      create.mock.calls[1].arguments,
+    );
+    assert.equal(host.sent.length, 1);
+    assert.equal(host.sent[0].images.length, 1);
+    assert.equal(host.sent[0].text, "describe");
   } finally {
     await app.stop();
   }

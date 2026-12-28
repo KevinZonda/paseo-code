@@ -7,7 +7,15 @@ import {
 import { openHost, pinServerIdentity } from "./transport.ts";
 import { SessionStore } from "../core/storage.ts";
 import { randomUUID } from "node:crypto";
-import type { Agent, Behavior, Host, Line, Listener, Photo } from "../core/model.ts";
+import type {
+  Agent,
+  Behavior,
+  Host,
+  InitialMessage,
+  Line,
+  Listener,
+  Photo,
+} from "../core/model.ts";
 import { tr } from "../core/locale.ts";
 
 import { watchTimeline, ownReply } from "./timeline.ts";
@@ -210,10 +218,18 @@ export class PaseoHost implements Host {
     if (page.error) throw Error(String(page.error));
     return ownReply(page, messageId);
   }
-  async create(provider: string, cwd: string, modeId?: string) {
+  async create(
+    provider: string,
+    cwd: string,
+    modeId?: string,
+    initial?: InitialMessage,
+  ) {
     const agent = await this.sdk.agents.create({
-      config: { provider, modeId },
+      config: { provider, modeId, thinkingOptionId: initial?.thinkingOptionId },
       cwd,
+      title: initial?.title,
+      prompt: initial?.prompt,
+      images: initial?.images.length ? initial.images : undefined,
     });
     return agent.id;
   }

@@ -31,7 +31,7 @@ function fixture() {
     refresh: () => {},
     notify: () => {},
     error: (e: unknown) => assert.fail(String(e)),
-    create: async (name: string, cwd: string) => {
+    selectModel: async (name: string, cwd: string) => {
       created.push([name, cwd]);
     },
   } as unknown as FeatureContext;
@@ -50,7 +50,7 @@ function fixture() {
   };
 }
 
-test("Kimi selector creates a session in the host directory and switches the active model", async () => {
+test("Kimi selector chooses a model in the host directory and switches the active model", async () => {
   const f = fixture();
   await models(f.ctx, "/new", "");
   assert.match(f.panel!.render(100).join("\n"), /GPT-5.5/);

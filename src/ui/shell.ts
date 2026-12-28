@@ -20,6 +20,7 @@ import {
 } from "./kimi.ts";
 import type { AppState } from "#/tui/types";
 import type { Agent } from "../core/model.ts";
+import type { SessionPreset } from "../core/drafts.ts";
 import { flat, name } from "./view.ts";
 import type { Preferences } from "./preferences.ts";
 
@@ -124,6 +125,7 @@ export function syncSession(
   a: Agent | undefined,
   p: Preferences,
   unattended = false,
+  preset?: SessionPreset,
 ) {
   setLocale(p.language);
   const usage = a?.lastUsage;
@@ -136,15 +138,16 @@ export function syncSession(
           .filter(Boolean)
           .join(" / "),
       )
-    : "Paseo";
+    : flat(preset?.model?.replace("/", " / ") ?? "Paseo");
   const thinkingEffort = flat(
     a?.effectiveThinkingOptionId ??
       a?.thinkingOptionId ??
       a?.runtimeInfo?.thinkingOptionId ??
+      preset?.thinkingOptionId ??
       "off",
   );
   const permissionMode = flat(
-    a?.currentModeId ?? a?.runtimeInfo?.modeId ?? "default",
+    a?.currentModeId ?? a?.runtimeInfo?.modeId ?? preset?.mode?.id ?? "default",
   );
   const planToggle =
     a?.options?.plan_mode ??
@@ -156,19 +159,20 @@ export function syncSession(
   state.appState = {
     ...previous,
     sessionId: a ? flat(a.id) : "—",
-    sessionTitle: a ? name(a) : null,
-    workDir: a ? flat(a.cwd) : "",
+    sessionTitle: a ? name(a) : (preset?.title ?? null),
+    workDir: flat(a?.cwd ?? preset?.cwd ?? ""),
     model,
     // Kimi only labels the effort level if it sees a model with effort options.
-    availableModels: a
-      ? {
-          [model]: {
-            provider: a.provider,
-            model,
-            supportEfforts: [thinkingEffort],
-          },
-        }
-      : Object.create(null),
+    availableModels:
+      a || preset?.model
+        ? {
+            [model]: {
+              provider: a?.provider ?? preset?.model?.split("/")[0] ?? "",
+              model,
+              supportEfforts: [thinkingEffort],
+            },
+          }
+        : Object.create(null),
     thinkingEffort,
     permissionMode,
     planMode:

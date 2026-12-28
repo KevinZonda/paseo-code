@@ -78,7 +78,7 @@ function selected(
 
 async function choose(
   ctx: FeatureContext,
-  agent: Agent,
+  agent: Agent | undefined,
   key: "effort" | "permission",
   title: string,
   choices: Choice[],
@@ -93,7 +93,17 @@ async function choose(
         "This model or provider does not offer this setting",
       ),
     );
-  const apply = (id: string) => change(ctx, agent, key, id);
+  const apply = async (id: string) => {
+    if (agent) return change(ctx, agent, key, id);
+    if (!ctx.preset || !ctx.current()) return;
+    if (key === "effort") ctx.preset.thinkingOptionId = id;
+    else {
+      ctx.preset.yolo = false;
+      ctx.preset.mode = choices.find((choice) => choice.id === id);
+    }
+    ctx.refresh();
+    ctx.notify(title + " · " + flat(id));
+  };
   if (arg) {
     if (!choices.some((choice) => choice.id === arg))
       throw Error(
@@ -185,32 +195,38 @@ function modelId(agent?: Agent) {
 
 export async function models(ctx: FeatureContext, cmd: string, arg: string) {
   const agent = ctx.agent;
-  if (cmd !== "/new" && !agent)
+  const preset = ctx.preset;
+  const draftModel = preset?.model;
+  const provider = agent?.provider ?? draftModel?.split("/")[0];
+  if (cmd === "/plan") {
+    if (!agent) throw Error(tr("请先开始会话", "Start a session first"));
+    return plan(ctx, agent, arg);
+  }
+  const creating = cmd === "/new" || (!!preset && cmd === "/model");
+  if (!creating && !provider)
     throw Error(
-      tr("请先选择会话或输入 /new", "Choose a session first or use /new"),
+      tr("请先用 /model 选择模型", "Select a model with /model first"),
     );
-  if (agent && cmd === "/plan") return plan(ctx, agent, arg);
-  if (agent && cmd === "/permission")
+  if (cmd === "/permission" && provider)
     return choose(
       ctx,
       agent,
       "permission",
       tr("权限模式", "Permission mode"),
-      await permissionModes(ctx.host, agent),
-      agent.currentModeId ?? agent.runtimeInfo?.modeId,
+      await permissionModes(ctx.host, agent ?? { provider, cwd: ctx.cwd }),
+      agent?.currentModeId ?? agent?.runtimeInfo?.modeId ?? preset?.mode?.id,
       arg,
     );
 
-  const creating = cmd === "/new";
-  const all = await catalog(ctx, creating ? undefined : agent?.provider);
+  const all = await catalog(ctx, creating ? undefined : provider);
   if (!ctx.current()) return;
-  const id = modelId(agent);
+  const id = modelId(agent) ?? draftModel?.slice(draftModel.indexOf("/") + 1);
   const current = all.find(
     (m) =>
-      m.provider === agent?.provider &&
+      m.provider === provider &&
       (m.id === id || (id && m.aliases?.includes(id))),
   );
-  if (agent && cmd === "/effort") {
+  if (cmd === "/effort") {
     const model = current ?? (!id ? all.find((m) => m.isDefault) : undefined);
     return choose(
       ctx,
@@ -218,9 +234,10 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
       "effort",
       tr("思考强度", "Thinking effort"),
       model?.thinkingOptions ?? [],
-      agent.effectiveThinkingOptionId ??
-        agent.thinkingOptionId ??
-        agent.runtimeInfo?.thinkingOptionId ??
+      agent?.effectiveThinkingOptionId ??
+        agent?.thinkingOptionId ??
+        agent?.runtimeInfo?.thinkingOptionId ??
+        preset?.thinkingOptionId ??
         model?.defaultThinkingOptionId,
       arg,
     );
@@ -243,7 +260,7 @@ export async function models(ctx: FeatureContext, cmd: string, arg: string) {
   const apply = async (value: string) => {
     const model = options.find((m) => alias(m) === value);
     if (!model || !ctx.current()) return;
-    if (creating) return ctx.create(value, ctx.cwd);
+    if (creating) return ctx.selectModel(value, ctx.cwd);
     if (agent) await change(ctx, agent, "model", model.id);
   };
   if (arg) {

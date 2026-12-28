@@ -14,6 +14,7 @@ export class SessionBrowser {
     private host: Host,
     private select: (id: string) => void,
     private notify: (text: string) => void,
+    private hasDraft: () => boolean = () => false,
   ) {}
   load() {
     this.pinned = new Set(this.host.store?.ids("pinned"));
@@ -104,8 +105,11 @@ export class SessionBrowser {
       );
       return;
     }
-    const pos = list.findIndex((a) => a.id === this.session.id);
-    this.select(list[(pos + direction + list.length) % list.length].id);
+    const ids = list.map((agent) => agent.id);
+    if (!pending && this.hasDraft()) ids.push("");
+    const pos = ids.indexOf(this.session.id);
+    const start = pos < 0 && direction < 0 ? 0 : pos;
+    this.select(ids[(start + direction + ids.length) % ids.length]);
   }
 
   toggle(group: "pinned" | "favorites") {

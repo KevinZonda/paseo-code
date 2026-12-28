@@ -3,11 +3,22 @@ import { directory } from "./selection.ts";
 import { Prompt } from "../ui/editor.ts";
 import type { Composer, TUIState } from "../ui/kimi.ts";
 import type { Host, Photo } from "./model.ts";
+import type { PermissionMode } from "./permissions.ts";
+
+export interface SessionPreset {
+  cwd: string;
+  model?: string;
+  title?: string;
+  thinkingOptionId?: string;
+  mode?: PermissionMode;
+  yolo?: boolean;
+}
 
 export interface Draft {
   editor: Prompt;
   photos: { placeholder: string; id: number; image: Photo }[];
   busy: boolean;
+  preset?: SessionPreset;
 }
 export interface FirstPrompt {
   text: string;

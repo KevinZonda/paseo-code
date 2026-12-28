@@ -105,22 +105,12 @@ export class Session {
       if (this.state === pending) this.state = pending.previous;
     }
   }
-  // Only the initial prompt can use a newly returned ID before its catalog
-  // entry arrives. Later sends, including /compact, require an active session.
-  async send(
-    id: string,
-    text: string,
-    images: Photo[],
-    mode: Behavior,
-    first = false,
-  ) {
+  // Creation already submitted the first prompt. Wait for the catalog before
+  // allowing any follow-up to target the new ID.
+  async send(id: string, text: string, images: Photo[], mode: Behavior) {
     const blocked = this.blockedReason;
     if (blocked) throw Error(blocked);
-    if (
-      !id ||
-      id !== this.id ||
-      !(this.kind === "active" || (first && this.kind === "waiting"))
-    )
+    if (!id || id !== this.id || this.kind !== "active")
       throw Error(
         tr("会话尚未就绪，请稍后重试", "Session is not ready. Try again."),
       );

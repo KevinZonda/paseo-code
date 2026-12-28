@@ -7,6 +7,7 @@ import { frame } from "./render.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
 import { DemoHost, demoCwd } from "../src/paseo/demo.ts";
+import { PaseoHost } from "../src/paseo/client.ts";
 import { SessionStore } from "../src/core/storage.ts";
 import { parseCli } from "../src/cli/args.ts";
 import { hostCommand, target, local, workingDirectory } from "../src/cli/hosts.ts";
@@ -149,7 +150,103 @@ test("exit hints respect connection type and session availability", async () => 
   }
 });
 
-test("missing catalog updates never route a new draft to the old session", async () => {
+test("exiting a draft never creates or archives a session or prints a resume command", async (t) => {
+  const host = new Fake();
+  host.state = () => "connected";
+  const create = t.mock.method(host, "create");
+  const archive = t.mock.method(host, "archive");
+  const f = await fixture(host, demoCwd);
+  await f.submit("/title Draft");
+  await f.submit("/new codex/test /next");
+  await f.app.stop({ farewell: true });
+  assert.equal(create.mock.callCount(), 0);
+  assert.equal(archive.mock.callCount(), 0);
+  const lines = (await f.term.flushAndGetViewport()).filter(Boolean);
+  assert.equal(lines.length, 1);
+  assert.ok(farewells.includes(lines[0]));
+});
+
+test("title, model, effort and permissions follow the draft until its first message", async (t) => {
+  const host = new Fake();
+  const create = t.mock.method(host, "create");
+  const f = await fixture(host);
+  try {
+    await f.submit("/title Login fix");
+    await f.submit("/model codex/gpt-5.5");
+    await f.submit("/effort high");
+    await f.submit("/permission read-only");
+    f.paste("first message");
+    f.key("\t");
+    assert.match(await f.view(), /怎么在终端/);
+    f.key("\x1b[Z");
+    const draft = await f.view();
+    assert.match(draft, /first message/);
+    assert.match(draft, /Login fix/);
+    assert.match(draft, /gpt-5\.5.*high/);
+    assert.equal(create.mock.callCount(), 0);
+    f.key("\r");
+    await f.view();
+    assert.deepEqual(create.mock.calls[0].arguments, [
+      "codex/gpt-5.5",
+      "/project",
+      "read-only",
+      {
+        prompt: "first message",
+        images: [],
+        title: "Login fix",
+        thinkingOptionId: "high",
+      },
+    ]);
+    await f.submit("second message");
+    assert.equal(create.mock.callCount(), 1);
+    assert.deepEqual(host.sent, [
+      ["4", "first message"],
+      ["4", "second message"],
+    ]);
+    assert.equal(host.store.read("cwd:/project").text, "");
+    await f.submit("/new");
+    await f.submit("another");
+    assert.equal(create.mock.calls[1].arguments[2], undefined);
+    assert.equal(create.mock.calls[1].arguments[3]?.title, undefined);
+    assert.equal(
+      create.mock.calls[1].arguments[3]?.thinkingOptionId,
+      undefined,
+    );
+  } finally {
+    await f.app.stop();
+  }
+});
+
+test("Paseo receives the first message and presets in one create request", async (t) => {
+  const host = new PaseoHost("ws://127.0.0.1:6767/ws");
+  t.after(() => host.close());
+  const create = t.mock.method(host.sdk.agents, "create", async () => ({
+    id: "new",
+  }));
+  const images = [{ data: "aQ==", mimeType: "image/png" as const }];
+  const id = await host.create("codex/test", "/work", "read-only", {
+    title: "Login fix",
+    thinkingOptionId: "high",
+    prompt: "review",
+    images,
+  });
+  assert.equal(id, "new");
+  assert.deepEqual(create.mock.calls[0].arguments, [
+    {
+      config: {
+        provider: "codex/test",
+        modeId: "read-only",
+        thinkingOptionId: "high",
+      },
+      cwd: "/work",
+      title: "Login fix",
+      prompt: "review",
+      images,
+    },
+  ]);
+});
+
+test("a delayed catalog update holds follow-ups after the initial prompt", async () => {
   class Late extends Fake {
     release?: () => void;
     override async connect(cb: Listener) {
@@ -163,19 +260,20 @@ test("missing catalog updates never route a new draft to the old session", async
     f = await fixture(host, demoCwd, undefined, "1");
   try {
     await f.submit("/new codex/test /next");
+    await f.submit("first");
     await f.submit("keep this draft");
-    assert.deepEqual(host.sent, []);
+    assert.deepEqual(host.sent, [["4", "first"]]);
     host.release!();
     assert.match(await f.view(), /keep this draft/);
     f.key("\r");
     await f.view();
-    assert.deepEqual(host.sent, [["4", "keep this draft"]]);
+    assert.deepEqual(host.sent, [["4", "first"], ["4", "keep this draft"]]);
   } finally {
     await f.app.stop();
   }
 });
 
-test("starting in a known directory creates a new session and keeps its old draft separate", async () => {
+test("a known directory supplies a default model without opening its old draft", async () => {
   const host = new Fake();
   host.store.write("agent:1", "old draft", []);
   const f = await fixture(host, demoCwd);

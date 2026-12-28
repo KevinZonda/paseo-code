@@ -283,9 +283,28 @@ async function usage(ctx: FeatureContext, agent: Agent) {
 
 export async function tasks(ctx: FeatureContext, cmd: string, arg: string) {
   const agent = ctx.agent;
-  if (!agent) throw Error(tr("请先选择会话", "Select a session first"));
   if (!ctx.current()) return;
   const offline = ctx.host.state() === "demo";
+  if (cmd === "/title" && (ctx.preset || agent)) {
+    const title = flat(arg).trim();
+    if (!title)
+      return ctx.notify(
+        agent ? name(agent) : ctx.preset?.title || tr("新会话", "New session"),
+      );
+    if (title.length > 200)
+      throw Error(tr("标题最多 200 个字符", "Use at most 200 characters"));
+    if (ctx.preset) ctx.preset.title = title;
+    else if (agent && ctx.host.services)
+      await ctx.host.services.agents.rename(agent.id, title);
+    else if (agent && offline) agent.title = title;
+    else throw Error(tr("主机不支持重命名", "Rename unsupported"));
+    if (ctx.current()) {
+      ctx.refresh();
+      ctx.notify(tr("已重命名 · ", "Renamed · ") + title);
+    }
+    return;
+  }
+  if (!agent) throw Error(tr("请先选择会话", "Select a session first"));
   switch (cmd) {
     case "/tasks":
       return jobs(ctx, agent);
@@ -319,19 +338,5 @@ export async function tasks(ctx: FeatureContext, cmd: string, arg: string) {
           [tr("更新时间", "Updated"), time(agent.updatedAt)],
         ]),
       );
-    case "/title": {
-      const title = flat(arg).trim();
-      if (!title) return ctx.notify(name(agent));
-      if (title.length > 200)
-        throw Error(tr("标题最多 200 个字符", "Use at most 200 characters"));
-      if (ctx.host.services)
-        await ctx.host.services.agents.rename(agent.id, title);
-      else if (offline) agent.title = title;
-      else throw Error(tr("主机不支持重命名", "Rename unsupported"));
-      if (ctx.current()) {
-        ctx.refresh();
-        ctx.notify(tr("已重命名 · ", "Renamed · ") + title);
-      }
-    }
   }
 }

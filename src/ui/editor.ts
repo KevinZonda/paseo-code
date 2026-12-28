@@ -28,13 +28,13 @@ async function cancellable<T>(request: Promise<T>, signal: AbortSignal) {
   }
 }
 
-function fileSuggestions(host?: Host, agent?: Agent): MentionFileSuggest {
+function fileSuggestions(host?: Host, cwd?: string): MentionFileSuggest {
   return async function* (query, { signal }) {
-    if (!agent?.cwd || !host || signal.aborted) return;
+    if (!cwd || !host || signal.aborted) return;
     let items: MentionFileCandidate[];
     if (host.services) {
       const response = await cancellable(
-        host.services.files.suggest(agent.cwd, query),
+        host.services.files.suggest(cwd, query),
         signal,
       );
       if (!response || response.error) return;
@@ -96,6 +96,7 @@ export class SessionCompletions extends FileMentionProvider {
     private host?: Host,
     private agent?: Agent,
     private local: SlashAutocompleteCommand[] = localCommands(),
+    cwd = agent?.cwd,
   ) {
     super(
       local,
@@ -104,7 +105,7 @@ export class SessionCompletions extends FileMentionProvider {
       [],
       undefined,
       undefined,
-      fileSuggestions(host, agent),
+      fileSuggestions(host, cwd),
     );
   }
 
@@ -220,8 +221,13 @@ export class Prompt {
     }
   }
 }
-export function configureEditor(editor: Composer, host?: Host, agent?: Agent) {
-  const provider = new SessionCompletions(host, agent);
+export function configureEditor(
+  editor: Composer,
+  host?: Host,
+  agent?: Agent,
+  cwd?: string,
+) {
+  const provider = new SessionCompletions(host, agent, undefined, cwd);
   editor.setAutocompleteProvider(provider);
   editor.setSkillCommandNames(provider.skills);
   editor.setArgumentHints(provider.hints);

@@ -5,7 +5,7 @@ import { DOUBLE_ESC_WINDOW_MS } from "#/tui/constant/kimi-tui";
 import { parseInput } from "./core/commands.ts";
 import { bindCommands } from "./features/commands.ts";
 import { Session } from "./core/session.ts";
-import { Drafts, type FirstPrompt } from "./core/drafts.ts";
+import { Drafts, type FirstPrompt, type SessionPreset } from "./core/drafts.ts";
 import { HostSwitcher, type SwitchHost } from "./features/hosts.ts";
 import { SessionBrowser } from "./features/session-browser.ts";
 import { watchSession } from "./core/connection.ts";
@@ -99,7 +99,7 @@ export class App {
   private browser: SessionBrowser;
   private switcher: HostSwitcher;
   private lastModel?: string;
-  private pendingYolo = false;
+  private draftCwd?: string;
   private yoloSession?: { id: string; mode: PermissionMode };
   private rows: Line[] = [];
   private tabTitle?: string;
@@ -138,6 +138,7 @@ export class App {
       host,
       (id) => this.select(id),
       this.notify,
+      () => !!this.draftCwd,
     );
     this.switcher = new HostSwitcher(this.drafts, switchHost);
     this.transcript = new Transcript(this.ui, this.state);
@@ -204,7 +205,8 @@ export class App {
       // Some terminals deliver both presses together. A focused popup or
       // search field should still receive a single Esc to dismiss it.
       const doubleEsc = data === "\x1b\x1b";
-      if (this.key(doubleEsc ? "\x1b" : data, doubleEsc)) return { consume: true };
+      if (this.key(doubleEsc ? "\x1b" : data, doubleEsc))
+        return { consume: true };
       if (doubleEsc) return { data: "\x1b" };
     });
     this.showPanel();
@@ -245,20 +247,47 @@ export class App {
     this.select(id, true);
     return id;
   }
-  private async createSession(
+  private get preset() {
+    return !this.id && this.session.ready
+      ? this.drafts.current.preset
+      : undefined;
+  }
+  private async startConversation(
     model: string,
-    cwd: string,
+    first: FirstPrompt,
     current: () => boolean,
   ) {
-    const mode = this.pendingYolo
-      ? await yoloMode(this.host, model, cwd)
-      : undefined;
-    if (!current()) throw Error("Session creation cancelled");
-    const id = await this.host.create(model, cwd, mode?.id);
-    if (mode) this.yoloSession = { id, mode };
-    return id;
+    const { draft, text, input } = first;
+    const { mode, title, thinkingOptionId, yolo } = draft.preset ?? {};
+    const cwd = this.cwd;
+    const created = await this.openingSession(async () => {
+      const permission = yolo ? await yoloMode(this.host, model, cwd) : mode;
+      if (!current()) throw Error("Session creation cancelled");
+      const id = await this.host.create(model, cwd, permission?.id, {
+        prompt: text,
+        images: draft.photos.map((p) => p.image),
+        title,
+        thinkingOptionId,
+      });
+      if (current()) {
+        if (permission?.isUnattended)
+          this.yoloSession = { id, mode: permission };
+        this.remember(model);
+        this.drafts.clearImages(draft);
+        draft.editor.setText("");
+        draft.preset = undefined;
+        this.draftCwd = undefined;
+      }
+      return id;
+    }, current);
+    if (created) {
+      this.editor.addToHistory(input);
+      this.drafts.persist();
+    }
   }
   private get unattendedMode() {
+    if (this.preset)
+      return this.preset.mode?.isUnattended ? this.preset.mode : undefined;
     return activeUnattendedMode(
       this.host,
       this.active,
@@ -276,11 +305,11 @@ export class App {
           : flat(state);
     const details = [
       this.launch?.hostName ? status + " · " + this.launch.hostName : status,
-      a ? name(a) : "Paseo",
+      a ? name(a) : this.preset?.title || tr("新会话", "New session"),
     ].join(" · ");
     const unattended = this.unattendedMode;
     const permission =
-      this.pendingYolo || unattended ? flat(yoloHint(unattended)) : "";
+      this.preset?.yolo || unattended ? flat(yoloHint(unattended)) : "";
 
     const backgroundApprovals = this.agents.filter(
       (agent) => agent.id !== this.id && agent.pendingPermissions.length,
@@ -381,7 +410,13 @@ export class App {
       if (sidebarChanged) this.layout.setSidebar(next.sidebar);
       // The layout already requested a frame. Keep the previous frame for diffing.
       if (palette === null) return;
-      syncSession(this.state, this.active, next, !!this.unattendedMode);
+      syncSession(
+        this.state,
+        this.active,
+        next,
+        !!this.unattendedMode,
+        this.preset,
+      );
       currentTheme.setPalette(
         next.theme === "auto" ? getBuiltInPalette(this.detected) : palette,
       );
@@ -392,7 +427,7 @@ export class App {
         fullscreen: true,
       });
       if (relocalize) {
-        configureEditor(this.editor, this.host, this.active);
+        configureEditor(this.editor, this.host, this.active, this.preset?.cwd);
         this.display();
       }
       this.redraw();
@@ -408,13 +443,20 @@ export class App {
     this.ui.requestRender(true);
   }
   private display() {
-    const title = flat(this.active?.title ?? "").trim() || "pcode";
+    const title =
+      flat(this.active?.title ?? this.preset?.title ?? "").trim() || "pcode";
     if (title !== this.tabTitle) {
       if (this.tabTitle === undefined) this.terminal.write("\x1b[22;0t");
       this.terminal.setTitle(title);
       this.tabTitle = title;
     }
-    syncSession(this.state, this.active, this.settings, !!this.unattendedMode);
+    syncSession(
+      this.state,
+      this.active,
+      this.settings,
+      !!this.unattendedMode,
+      this.preset,
+    );
     const p = this.active?.pendingPermissions.find(
       (p) => p.id === this.approvals.request?.id,
     );
@@ -447,7 +489,8 @@ export class App {
               "尚无消息，输入内容开始对话。",
               "No messages yet. Type to start a conversation.",
             )
-          : (this.launch ? flat(this.launch.cwd) + " · " : "") +
+          : flat(this.cwd) +
+              " · " +
               tr(
                 "输入消息即可新建会话，或按 F3 选择会话。",
                 "Type a message to start or press F3 to open a session.",
@@ -464,17 +507,41 @@ export class App {
     this.yoloSession = { id: agent.id, mode };
   }
 
-  private select(id: string, force = false) {
+  private select(id: string, force = false, draft?: SessionPreset) {
     if (this.stopped || (!force && id === this.id)) return;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     this.queue = [];
     this.transcript.clear();
-    const cwd = id ? this.cwd : (this.launch?.cwd ?? process.cwd());
-    if (id) this.pendingYolo = false;
+    const cwd = id ? this.cwd : (draft?.cwd ?? this.draftCwd ?? this.cwd);
+    // A launch flag must never grant permissions to a different session.
+    if (this.preset?.yolo && (id || cwd !== this.cwd)) {
+      this.preset.yolo = false;
+      this.preset.mode = undefined;
+    }
     this.session.select(id, cwd);
     this.drafts.select(id, cwd);
-    configureEditor(this.editor, this.host, this.active);
+    if (!id) {
+      this.draftCwd = cwd;
+      const preset = (this.drafts.current.preset ??= { cwd });
+      const model = draft?.model;
+      if (model && model !== preset.model) {
+        if (model.split("/")[0] !== preset.model?.split("/")[0])
+          preset.mode = undefined;
+        preset.thinkingOptionId = undefined;
+        preset.model = model;
+      }
+      if (draft?.yolo) {
+        preset.yolo = true;
+        preset.mode = draft.mode;
+      }
+      preset.model ??= launchModel(
+        { cwd },
+        process.env.PASEO_MODEL || this.lastModel,
+        findSession(this.agents, { cwd }),
+      );
+    }
+    configureEditor(this.editor, this.host, this.active, this.preset?.cwd);
     this.state.notifyPanel.clearUpdates();
 
     this.showingHelp = false;
@@ -667,6 +734,7 @@ export class App {
     return {
       host: this.host,
       agent: this.active,
+      preset: this.preset,
       send: (id, text) => this.session.send(id, text, [], "queue"),
       cwd: this.cwd,
       rows: this.rows,
@@ -694,41 +762,25 @@ export class App {
         await this.openingSession(action, current);
       },
       remember: (model) => this.remember(model),
-      create: async (provider, cwd) => {
-        const created = await this.openingSession(async () => {
-          const id = await this.createSession(provider, cwd, current);
-          this.remember(provider);
-          if (first && current()) first.draft.editor.setText("");
-          return id;
-        }, current);
-        if (!created || !first) return;
-        const next = this.drafts.current;
-        next.photos = first.draft.photos;
-        first.draft.photos = [];
-        next.busy = true;
-        this.editor.addToHistory(first.input);
-        try {
-          await this.session.send(
-            created,
-            first.text,
-            next.photos.map((p) => p.image),
-            "queue",
-            true,
-          );
-          this.drafts.clearImages(next);
-        } catch (error) {
-          next.editor.setText(first.input);
-          this.error(error);
-        } finally {
-          next.busy = false;
-          this.drafts.persist();
-        }
+      selectModel: async (model, cwd) => {
+        if (!current()) return;
+        if (first && model)
+          return this.startConversation(model, first, current);
+        const yolo = this.preset?.yolo && cwd === this.cwd;
+        const mode =
+          yolo && model
+            ? await yoloMode(this.host, model, cwd)
+            : this.preset?.mode;
+        if (!current()) return;
+        if (model) this.remember(model);
+        this.select("", true, { cwd, model, yolo, mode });
       },
       openDirectory: (cwd) => {
         if (!current()) return;
-        this.pendingYolo = false;
         this.launch = { cwd, hostName: this.launch?.hostName };
-        this.select(findSession(this.agents, this.launch)?.id ?? "", true);
+        this.select(findSession(this.agents, this.launch)?.id ?? "", true, {
+          cwd,
+        });
       },
     };
   }
@@ -748,8 +800,10 @@ export class App {
     const hint = tr(`再按一次 ${key} 退出`, `Press ${key} again to exit.`);
     this.notify(
       unsaved
-        ? tr("还有未完成的操作或附件，", "Unsaved changes or actions in progress. ") +
-          hint
+        ? tr(
+            "还有未完成的操作或附件，",
+            "Unsaved changes or actions in progress. ",
+          ) + hint
         : hint,
     );
     this.quitArmed = key;
@@ -883,8 +937,8 @@ export class App {
       if (!this.active) {
         d.editor.setText(input);
         const ctx = this.context({ text, input, draft: d });
-        const model = process.env.PASEO_MODEL || this.lastModel;
-        if (model) await ctx.create(model, ctx.cwd);
+        const model = d.preset?.model;
+        if (model) await ctx.selectModel(model, ctx.cwd);
         else await models(ctx, "/new", "");
         return;
       }
@@ -987,28 +1041,26 @@ export class App {
       launch && !pickSession && !existing
         ? launchModel(launch, process.env.PASEO_MODEL || this.lastModel, latest)
         : undefined;
-    this.pendingYolo = !!launch?.yolo && !existing && !pickSession;
+    const yolo = !!launch?.yolo && !existing && !pickSession;
     if (launch?.yolo && existing) await this.enableLaunchYolo(existing);
-    const id =
-      launch && model
-        ? await this.createSession(model, launch.cwd, () => !this.stopped)
-        : existing?.id;
+    const cwd = launch?.cwd ?? process.cwd();
+    const mode =
+      yolo && model ? await yoloMode(this.host, model, cwd) : undefined;
     if (this.stopped) return;
-    // The create response and the catalog update may arrive in either order.
     if (launch?.model) this.remember(launch.model);
-    this.select(id ?? "", true);
+    this.select(existing?.id ?? "", true, { cwd, model, yolo, mode });
     if (pickSession) {
       const ctx = this.context();
       this.browser.pick(ctx, (agent) => {
         if (!launch.yolo) return this.select(agent.id);
-        return ctx.selectAfter(async () => {
-          await this.enableLaunchYolo(agent);
-          return agent.id;
-        }).catch(ctx.error);
+        return ctx
+          .selectAfter(async () => {
+            await this.enableLaunchYolo(agent);
+            return agent.id;
+          })
+          .catch(ctx.error);
       });
     }
-    if (!pickSession && launch?.worktree !== undefined && !id)
-      await models(this.context(), "/new", "").catch(this.error);
   }
   private farewell(explicitUrl: boolean) {
     const goodbye = farewells[Math.floor(Math.random() * farewells.length)];
@@ -1023,7 +1075,12 @@ export class App {
     )
       return goodbye;
     const command = resumeCommand(id, hostName, explicitUrl);
-    return goodbye + "\r\n" + tr("恢复此会话：", "To resume this session: ") + command;
+    return (
+      goodbye +
+      "\r\n" +
+      tr("恢复此会话：", "To resume this session: ") +
+      command
+    );
   }
   async stop({ farewell = false, explicitUrl = false } = {}) {
     if (this.stopped) return;

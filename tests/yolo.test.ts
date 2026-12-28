@@ -251,6 +251,45 @@ test("YOLO belongs to the launch session, including deferred creation, and does 
   }
 });
 
+test("--yolo and -m stage the first turn and respect an explicit permission change", async (t) => {
+  for (const override of [false, true]) {
+    const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
+    const host = new DemoHost();
+    const create = t.mock.method(host, "create");
+    const app = new App(term, host, () => {}, undefined, {
+      cwd: demoCwd,
+      model: "codex/gpt-5.5",
+      yolo: true,
+    });
+    const submit = (text: string) => {
+      term.sendInput("\x1b[200~" + text + "\x1b[201~");
+      term.sendInput("\r");
+      return frame(app.ui, term);
+    };
+    try {
+      await app.start();
+      assert.match(await frame(app.ui, term), /YOLO.*full-access/);
+      if (override) {
+        await submit("/permission read-only");
+        assert.doesNotMatch(
+          await submit("/model codex/gpt-5.4"),
+          /YOLO|完全自动/,
+        );
+      }
+      assert.equal(create.mock.callCount(), 0);
+      await submit("hello");
+      assert.equal(create.mock.callCount(), 1);
+      const [model, cwd, mode, initial] = create.mock.calls[0].arguments;
+      assert.equal(model, override ? "codex/gpt-5.4" : "codex/gpt-5.5");
+      assert.equal(cwd, demoCwd);
+      assert.equal(mode, override ? "read-only" : "full-access");
+      assert.equal(initial?.prompt, "hello");
+    } finally {
+      await app.stop();
+    }
+  }
+});
+
 test("the footer reports the provider's unattended scope and clears it on a mode change", async () => {
   const term = new VirtualTerminal(110, 32, { matchVisibleWidth: true });
   const host = new DemoHost();

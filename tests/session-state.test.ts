@@ -24,8 +24,7 @@ function fixture() {
       sent.push(id);
     },
   });
-  const send = (id: string, first = false) =>
-    session.send(id, "prompt", [], "queue", first);
+  const send = (id: string) => session.send(id, "prompt", [], "queue");
   return {
     session,
     sent,
@@ -54,14 +53,14 @@ test("catalog refresh cannot move the selected draft or resurrect a closed sessi
   assert.equal(session.kind, "closed");
   assert.deepEqual(sent, ["a"]);
 });
-test("only an initial prompt can target a newly created ID before discovery", async () => {
+test("a follow-up cannot target a newly created ID before discovery", async () => {
   const { session, sent, send, changeHost } = fixture();
   session.select("", "/project");
   session.select("new", "/project");
-  await assert.rejects(send("old", true));
+  await assert.rejects(send("old"));
   await assert.rejects(send("new"));
-  await send("new", true);
   assert.equal(session.update([agent("new")]), "arrived");
+  await send("new");
   changeHost();
   await assert.rejects(send("new"));
   assert.deepEqual(sent, ["new"]);
