@@ -42,3 +42,15 @@ export function findSession(agents: Agent[], launch: Launch) {
   if (!latest && launch.continue) throw Error("No session in " + launch.cwd);
   return latest;
 }
+
+export function launchModel(
+  launch: Launch,
+  preferred: string | undefined,
+  latest: Agent | undefined,
+) {
+  return (
+    launch.model ??
+    preferred ??
+    (latest?.model ? latest.provider + "/" + latest.model : undefined)
+  );
+}

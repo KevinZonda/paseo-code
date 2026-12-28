@@ -17,7 +17,7 @@ import {
   matchesKey,
   type Terminal,
 } from "@moonshot-ai/pi-tui";
-import { findSession, type Launch } from "./core/selection.ts";
+import { findSession, launchModel, type Launch } from "./core/selection.ts";
 import {
   activeUnattendedMode,
   enableYolo,
@@ -925,11 +925,20 @@ export class App {
       );
       if (this.stopped) return;
     }
-    const existing = launch?.model
-      ? undefined
-      : launch
+    const pickSession = launch?.session === "";
+    const latest =
+      launch && !pickSession && !launch.model
         ? findSession(this.agents, launch)
-        : this.agents[0];
+        : undefined;
+    const existing = !launch
+      ? this.agents[0]
+      : launch.continue || launch.session
+        ? latest
+        : undefined;
+    const model =
+      launch && !pickSession && !existing
+        ? launchModel(launch, process.env.PASEO_MODEL || this.lastModel, latest)
+        : undefined;
     this.pendingYolo = !!launch?.yolo && !existing;
     if (launch?.yolo && existing) {
       const mode = await enableYolo(this.host, existing, () =>
@@ -937,13 +946,13 @@ export class App {
       );
       this.yoloSession = { id: existing.id, mode };
     }
-    const id = launch?.model
-      ? await this.createSession(launch.model, launch.cwd, () => !this.stopped)
-      : existing?.id;
+    const id =
+      launch && model
+        ? await this.createSession(model, launch.cwd, () => !this.stopped)
+        : existing?.id;
     if (this.stopped) return;
     // The create response and the catalog update may arrive in either order.
     if (launch?.model) this.remember(launch.model);
-    const pickSession = launch?.session === "";
     this.select(id ?? "", true, pickSession);
     if (!pickSession && launch?.worktree !== undefined && !id)
       await models(this.context(), "/new", "").catch(this.error);

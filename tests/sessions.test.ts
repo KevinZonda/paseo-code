@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { frame } from "./render.ts";
 import { VirtualTerminal } from "@moonshot-ai/pi-tui/testing";
 import { App } from "../src/app.ts";
-import { DemoHost } from "../src/paseo/demo.ts";
+import { DemoHost, demoCwd } from "../src/paseo/demo.ts";
 import { SessionStore } from "../src/core/storage.ts";
 import { parseCli } from "../src/cli/args.ts";
 import { hostCommand, target, local, workingDirectory } from "../src/cli/hosts.ts";
@@ -70,7 +70,7 @@ test("missing catalog updates never route a new draft to the old session", async
     }
   }
   const host = new Late(),
-    f = await fixture(host, "~/BetterPaseo/paseo-code");
+    f = await fixture(host, demoCwd, undefined, "1");
   try {
     await f.submit("/new codex/test /next");
     await f.submit("keep this draft");
@@ -80,6 +80,23 @@ test("missing catalog updates never route a new draft to the old session", async
     f.key("\r");
     await f.view();
     assert.deepEqual(host.sent, [["4", "keep this draft"]]);
+  } finally {
+    await f.app.stop();
+  }
+});
+
+test("starting in a known directory creates a new session and keeps its old draft separate", async () => {
+  const host = new Fake();
+  host.store.write("agent:1", "old draft", []);
+  const f = await fixture(host, demoCwd);
+  try {
+    const screen = await f.view();
+    assert.match(screen, /新会话/);
+    assert.doesNotMatch(screen, /old draft|怎么在终端/);
+    assert.deepEqual(host.sent, []);
+    await f.submit("new prompt");
+    assert.deepEqual(host.sent, [["4", "new prompt"]]);
+    assert.equal(host.store.read("agent:1").text, "old draft");
   } finally {
     await f.app.stop();
   }
@@ -103,6 +120,7 @@ test("first prompt picks a model, later projects remember it, cancel preserves i
   }
   const g = await fixture(new Fake(), "/other");
   try {
+    assert.match(await g.view(), /新会话/);
     await g.submit("next prompt");
     assert.deepEqual(g.host.sent, [["4", "next prompt"]]);
   } finally {
@@ -111,7 +129,7 @@ test("first prompt picks a model, later projects remember it, cancel preserves i
 });
 test("text drafts, history, pins and favorites survive restart and are server specific", async () => {
   const cwd = "~/BetterPaseo/paseo-code",
-    f = await fixture(new Fake(), cwd);
+    f = await fixture(new Fake(), cwd, undefined, "1");
   try {
     await f.submit("/pin");
     await f.submit("/favorite");
@@ -121,7 +139,7 @@ test("text drafts, history, pins and favorites survive restart and are server sp
   } finally {
     await f.app.stop();
   }
-  const g = await fixture(new Fake(), cwd);
+  const g = await fixture(new Fake(), cwd, undefined, "1");
   try {
     assert.match(await g.view(), /unsent/);
     assert.ok(g.host.store.read("agent:1").history.includes("history entry"));
@@ -161,7 +179,7 @@ test("external archive never replaces the current draft with the launch director
   }
 });
 test("archive, restore and fork operate on selected identities", async () => {
-  const f = await fixture(new Fake(), "~/BetterPaseo/paseo-code");
+  const f = await fixture(new Fake(), demoCwd, undefined, "1");
   try {
     await f.submit("/archive");
     f.key("\x1b[B");
@@ -241,7 +259,7 @@ test("a verified prompt only returns output from the matching turn", () => {
   assert.throws(() => ownReply(page, "absent"));
 });
 test("review opens the host diff and only counts successful write tools", async () => {
-  const f = await fixture(new Fake(), "~/BetterPaseo/paseo-code");
+  const f = await fixture(new Fake(), demoCwd, undefined, "1");
   try {
     assert.match(await f.submit("/review"), /README.md/);
     f.key("\x1b");

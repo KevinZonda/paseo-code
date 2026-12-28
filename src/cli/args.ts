@@ -1,4 +1,4 @@
-import { findSession, type Launch } from "../core/selection.ts";
+import { findSession, launchModel, type Launch } from "../core/selection.ts";
 import {
   enableYolo,
   yoloHint,
@@ -41,7 +41,8 @@ export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
   -V, --version        Show version
   -h, --help           Show help
 
-Without flags, open the latest session in this directory. F3 lists all sessions.
+By default, start a new session in this directory. Use -c to continue the latest.
+F3 lists all sessions.
 -p creates a session using -m, PASEO_MODEL, the saved model or the latest session's model.
 Use -c or -S <id> to send to an existing session instead.
 Set PASEO_URL and PASEO_PASSWORD to connect to a remote host.
@@ -209,10 +210,7 @@ export async function runPrompt(
     if (launch.yolo) mode = await enableYolo(host, latest);
     id = latest.id;
   } else {
-    const model =
-      launch.model ??
-      defaultModel ??
-      (latest?.model ? latest.provider + "/" + latest.model : undefined);
+    const model = launchModel(launch, defaultModel, latest);
     if (!model) throw Error("Specify -m provider/model or set PASEO_MODEL");
     validModel(model);
     const cwd =

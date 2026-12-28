@@ -220,6 +220,7 @@ test("npm exposes only paseo-code and pcode and help advertises both", () => {
   const help = cli(["--help"]);
   assert.equal(help.status, 0, help.stderr);
   assert.match(help.stdout, /^Usage: paseo-code .*\bpcode\b/);
+  assert.match(help.stdout, /start a new session in this directory/);
   assert.match(help.stdout, /--yolo[\s\S]*without approval[\s\S]*stderr/);
   assert.doesNotMatch(help.stdout, /\b(ptui|paseo-tui|paseocode)\b/);
 });

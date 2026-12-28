@@ -41,7 +41,7 @@ pcode --check
 pcode
 ```
 
-The first command prints the connection status and session count. The second opens the most recently updated session in the current directory. If there's no match, type your first message. Paseo Code uses `PASEO_MODEL` or the model you last chose on this host. If neither is set, pick a model to send or press **Esc** to keep your draft. **F3** opens the session list.
+The first command prints the connection status and session count. The second starts a new session in the current directory. Paseo Code uses `-m`, then `PASEO_MODEL`, then the model you last chose on this host, then the latest session's model in this directory. If none is available, sending your first message opens the model picker. Press **Esc** to keep your draft. Use `pcode -c` to continue the latest session or **F3** to browse sessions.
 
 For a remote host, pass its direct WebSocket URL or set `PASEO_URL`. Use `PASEO_PASSWORD` if the host requires a password.
 
@@ -76,7 +76,7 @@ If the server ID changes during reconnection, the client disconnects and pauses 
 
 An explicitly empty `--url` is an error. This prevents a script with an empty address variable from sending prompts to the default host.
 
-`pcode .` opens the current directory, just like `pcode`. Use `pcode ..` for the parent directory or `pcode ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
+`pcode .` starts a new session in the current directory, just like `pcode`. Use `pcode ..` for the parent directory or `pcode ./project` for a subdirectory. Quote paths containing spaces. `--cwd .` and `.` use the same base directory. Supply only one directory.
 
 | Command | What it does |
 | --- | --- |

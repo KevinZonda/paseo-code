@@ -743,6 +743,21 @@ test("startup session picker and CLI model selection work in the terminal", asyn
     await fresh.app.stop();
   }
 });
+test("interactive -c resumes the latest session in the directory", async () => {
+  const { app, view, host, paste, key } = await fixture({
+    cwd: "~/BetterPaseo/paseo-code",
+    continue: true,
+  });
+  try {
+    assert.match(await view(), /怎么在终端/);
+    paste("continue");
+    key("\r");
+    await view();
+    assert.equal(host.sent[0]?.id, "1");
+  } finally {
+    await app.stop();
+  }
+});
 test("explicit session ID overrides the directory at startup", async () => {
   const { app, view } = await fixture({
     cwd: "~/BetterPaseo/paseo-code",

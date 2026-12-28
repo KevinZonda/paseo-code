@@ -106,7 +106,15 @@ async function main() {
       options,
       backend instanceof PaseoHost ? switchHost : undefined,
     );
-  let app = open(host, launch);
+  // Bare --demo opens the example conversation shown in the quick start.
+  const preview =
+    values.demo &&
+    !values.pathArg &&
+    !values.model &&
+    !values.yolo &&
+    values.session === undefined &&
+    values.worktree === undefined;
+  let app = open(host, preview ? { ...launch, continue: true } : launch);
   // Authenticate before tearing down the current UI. Build a fresh terminal
   // and subscription set so late notifications cannot cross host boundaries.
   async function switchHost(dest: HostRoute, current: () => boolean) {

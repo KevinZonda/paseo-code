@@ -124,6 +124,7 @@ test("unsupported, busy, stale or denied YOLO sessions never receive a prompt", 
 test("YOLO belongs to the launch session, including deferred creation, and does not follow Tab", async () => {
   for (const launch of [
     { cwd: demoCwd, session: "1" },
+    { cwd: demoCwd },
     { cwd: demoCwd, model: "codex/gpt-5.5" },
     { cwd: "/empty" },
   ]) {
@@ -143,6 +144,8 @@ test("YOLO belongs to the launch session, including deferred creation, and does 
         term.sendInput("\r");
         assert.match(await frame(app.ui, term, /新会话/), /YOLO.*full-access/);
       } else assert.match(screen, /full-access/);
+      if (launch.cwd === demoCwd && !launch.session)
+        assert.match(screen, /新会话/);
       assert.match(await frame(app.ui, term), /完全自动 +codex \/ gpt-5\.5/);
       term.sendInput("\t");
       assert.doesNotMatch(await frame(app.ui, term), /YOLO|完全自动/);
