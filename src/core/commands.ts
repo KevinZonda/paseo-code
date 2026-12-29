@@ -87,7 +87,7 @@ const definitions = {
   host: {
     zh: "切换主机",
     en: "Switch host",
-    usage: "[name]",
+    usage: "[name|@serverId]",
     recovery: "host",
   },
   archive: { zh: "归档会话", en: "Archive this session" },

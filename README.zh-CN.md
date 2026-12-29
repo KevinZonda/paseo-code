@@ -53,6 +53,10 @@ pcode --url wss://paseo.example.com/ws --cwd /srv/project
 
 ### 保存多台主机和使用 Relay
 
+在 `/host` 里选择当前 daemon 已登记的在线主机，或输入 `/host @srv_example` 按服务器 ID 切换。用 `/host @origin` 返回负责转发的 daemon。Relay 凭据由 daemon 管理。仅在 Paseo 桌面端保存的连接需要先用 `paseo host add` 登记到 daemon。
+
+用 `paseo host ls` 查看 daemon 的主机列表。启动时可用 `pcode --server srv_example` 直接进入目标主机，或用 `pcode --host lab --server srv_example` 通过已保存的 `lab` 转发。相对路径从目标主机的 `~` 开始。
+
 可为直连地址或 Paseo 配对链接设置别名。以下 Relay 示例需要先将完整的配对链接或 `relay://` 地址放入本地环境变量 `HOME_PAIRING`。
 
 ```sh

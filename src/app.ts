@@ -304,7 +304,7 @@ export class App {
           : flat(state);
     const details = [
       status,
-      this.launch?.hostName,
+      this.launch?.hostLabel || this.launch?.serverId || this.launch?.hostName,
       a ? name(a) : this.preset?.title || tr("新会话", "New session"),
     ].filter(Boolean).join(" · ");
     const permission = this.preset?.yolo && !this.unattendedMode
@@ -790,7 +790,8 @@ export class App {
       },
       openDirectory: (cwd) => {
         if (!current()) return;
-        this.launch = { cwd, hostName: this.launch?.hostName };
+        const { hostName, serverId, hostLabel, explicitUrl } = this.launch ?? {};
+        this.launch = { cwd, hostName, serverId, hostLabel, explicitUrl };
         this.select(findSession(this.agents, this.launch)?.id ?? "", true, {
           cwd,
         });
@@ -1082,7 +1083,12 @@ export class App {
       (hostName && !/^[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(hostName))
     )
       return goodbye;
-    const command = resumeCommand(id, hostName, explicitUrl);
+    const command = resumeCommand(id, {
+      cwd: this.cwd,
+      hostName,
+      serverId: this.launch?.serverId,
+      explicitUrl: explicitUrl || this.launch?.explicitUrl,
+    });
     return (
       goodbye +
       "\r\n" +

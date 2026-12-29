@@ -177,7 +177,7 @@ test("resume hints target the saved host", async () => {
     async () => "done",
     (e) => events.push(e),
     "mine",
-    "office",
+    { cwd: "/work", hostName: "office" },
   );
   const hint = events.at(-1);
   assert.ok(hint?.role === "meta");

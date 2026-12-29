@@ -14,6 +14,7 @@ import { parseArgs } from "node:util";
 import type { Agent, Host } from "../core/model.ts";
 import { streamPrompt, type StreamEvent } from "./stream.ts";
 import { createWorktree, validateWorktree } from "../features/worktree.ts";
+import { validServerId } from "./hosts.ts";
 
 export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
 
@@ -36,6 +37,7 @@ export const help = `Usage: paseo-code [directory] [options]    (also: pcode)
       --file <path>    Read the prompt from a local UTF-8 file with -p
       --output-format <format>  Print text (default) or stream-json with -p
       --host <name>    Use a saved host (pcode host --help)
+      --server <id>    Route through the selected daemon to a registered server
       --url <url>      Direct endpoint, Relay URI or pairing link
       --check          Check connectivity and count sessions
       --demo           Use an in-memory host
@@ -91,6 +93,7 @@ export function parseCli(argv: string[]) {
       check: { type: "boolean" },
       yolo: { type: "boolean" },
       host: { type: "string" },
+      server: { type: "string" },
       url: { type: "string" },
       cwd: { type: "string" },
       continue: { type: "boolean", short: "c" },
@@ -114,6 +117,8 @@ export function parseCli(argv: string[]) {
   }
   if (v.url !== undefined && !v.url.trim())
     throw Error("Expected a non-empty --url");
+  if (v.server !== undefined && (v.demo || !validServerId.test(v.server)))
+    throw Error("Use --server <serverId> without --demo");
   if (v.host !== undefined && (!v.host.trim() || v.url !== undefined || v.demo))
     throw Error("Use --host <name> without --url or --demo");
   const session = v.session ?? v.resume;
@@ -226,7 +231,7 @@ export async function runPrompt(
   }
   if (mode) console.error(flat(yoloHint(mode)));
   const messageId = randomUUID();
-  const run = () => host.run(id, prompt, messageId, launch.hostName);
+  const run = () => host.run(id, prompt, messageId, launch);
   return emit
     ? streamPrompt(
         id,
@@ -234,7 +239,7 @@ export async function runPrompt(
         run,
         emit,
         messageId,
-        launch.hostName,
+        launch,
       )
     : run();
 }

@@ -53,6 +53,10 @@ File suggestions, shell commands, and Git worktrees use the Paseo host. The clip
 
 ### Save hosts and connect through Relay
 
+In `/host`, select an online host registered with the current daemon, or enter `/host @srv_example` using its server ID. Use `/host @origin` to return to the daemon that routed the connection. The daemon handles Relay credentials. Connections saved only in Paseo Desktop must first be registered with the daemon using `paseo host add`.
+
+Use `paseo host ls` to see the daemon's registrations. Start directly on a destination with `pcode --server srv_example`, or use `pcode --host lab --server srv_example` to route through a saved daemon. Relative paths start at the destination's `~`.
+
 Save a direct address or a Paseo pairing link under a short name. For the Relay example, put the complete pairing link or `relay://` URI in the local environment variable `HOME_PAIRING` first.
 
 ```sh

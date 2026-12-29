@@ -21,9 +21,13 @@ async function main() {
   const values = parseCli(process.argv.slice(2));
   if (values.help) return console.log(help);
   if (values.version) return console.log(pkg.version);
-  const route = values.demo ? undefined : target(values.host, values.url);
+  const route = values.demo
+    ? undefined
+    : { ...target(values.host, values.url), serverId: values.server };
   const launch = {
     hostName: route?.name,
+    serverId: route?.serverId,
+    explicitUrl: route?.explicitUrl,
     cwd: route
       ? workingDirectory(route, values.pathArg)
       : (values.cwd ?? demoCwd),
@@ -36,7 +40,7 @@ async function main() {
   };
   const prompt = await readPrompt(values);
   const host = route
-    ? new PaseoHost(route.connection, route.password)
+    ? new PaseoHost(route)
     : new DemoHost(launch.cwd);
   if (values.check || prompt !== undefined) {
     try {
@@ -80,7 +84,6 @@ async function main() {
   if (!process.stdin.isTTY || !process.stdout.isTTY)
     throw Error("需要交互终端，可用 -p 发送消息或 --check 检测连接");
   let closing = false;
-  let explicitUrl = values.url !== undefined;
   const finish = async (e?: unknown) => {
     if (closing) return;
     closing = true;
@@ -91,7 +94,7 @@ async function main() {
     );
     deadline.unref();
     try {
-      await app.stop({ farewell: e === undefined, explicitUrl });
+      await app.stop({ farewell: e === undefined });
     } catch (err) {
       process.exitCode = 1;
       console.error(flat(errorText(err)));
@@ -119,8 +122,14 @@ async function main() {
   // Authenticate before tearing down the current UI. Build a fresh terminal
   // and subscription set so late notifications cannot cross host boundaries.
   async function switchHost(dest: HostRoute, current: () => boolean) {
-    const options = { hostName: dest.name, cwd: workingDirectory(dest) };
-    const next = new PaseoHost(dest.connection, dest.password);
+    const options = {
+      hostName: dest.name,
+      serverId: dest.serverId,
+      hostLabel: dest.label,
+      explicitUrl: dest.explicitUrl,
+      cwd: workingDirectory(dest),
+    };
+    const next = new PaseoHost(dest);
     let attached = false;
     try {
       await next.prepare();
@@ -128,7 +137,6 @@ async function main() {
       await app.stop();
       if (closing) return;
       app = open(next, options);
-      explicitUrl = !dest.name;
       attached = true;
       await app.start().catch(finish);
     } finally {

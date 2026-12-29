@@ -1,5 +1,7 @@
 import type { Services } from "../paseo/services.ts";
 import type { SessionStore } from "./storage.ts";
+import type { HostRoute } from "../cli/hosts.ts";
+import type { Launch } from "./selection.ts";
 import type {
   PaseoAgentPermissionResponse,
   PaseoClient,
@@ -45,6 +47,11 @@ export interface ProviderTarget {
 }
 export type Listener = (agents: Agent[]) => void;
 export interface Host {
+  connectedHosts?(): Promise<{
+    origin: HostRoute;
+    routed: boolean;
+    hosts: Awaited<ReturnType<PaseoClient["hosts"]["list"]>>["hosts"];
+  }>;
   readonly services?: Services;
   readonly store?: SessionStore;
   archive?(id: string): Promise<void>;
@@ -83,7 +90,7 @@ export interface Host {
     id: string,
     text: string,
     messageId: string,
-    hostName?: string,
+    launch?: Launch,
   ): Promise<string>;
   create(
     provider: string,

@@ -10,11 +10,12 @@ import { DemoHost, demoCwd } from "../src/paseo/demo.ts";
 import { PaseoHost } from "../src/paseo/client.ts";
 import { Session } from "../src/core/session.ts";
 import { SessionStore } from "../src/core/storage.ts";
+import { resumeCommand } from "../src/core/selection.ts";
 import { parseCli } from "../src/cli/args.ts";
 import { hostCommand, target, local, workingDirectory } from "../src/cli/hosts.ts";
 import { parseHostTarget } from "@getpaseo/client/node";
 import { ownReply } from "../src/paseo/timeline.ts";
-import type { Listener, Line } from "../src/core/model.ts";
+import type { Host, Listener, Line } from "../src/core/model.ts";
 import { changedPaths, diffLines } from "../src/features/git.ts";
 
 const root = mkdtempSync(join(tmpdir(), "paseo-flow-"));
@@ -557,6 +558,67 @@ test("switching via the TUI resolves an alias without changing the CLI default",
   } finally {
     await f.app.stop();
   }
+});
+
+test("the host picker routes by server ID and keeps the origin separate from the remote directory", async () => {
+  const origin = { connection: "localhost:6767", name: "office", cwd: "C:\\work" };
+  const registered = {
+    registrationId: "one",
+    serverId: "srv_remote",
+    label: "Build",
+    source: { id: "test", key: "test" },
+    metadata: {},
+    enabled: true,
+    status: "online" as const,
+    targetDescription: "Relay",
+    lastOnlineAt: null,
+    nextRetryAt: null,
+    error: null,
+  };
+  const host = new Fake();
+  const directory: Host["connectedHosts"] = async () => ({
+    origin,
+    routed: true,
+    hosts: [registered, { ...registered, serverId: "srv_offline", status: "offline" }],
+  });
+  const seen: (string | undefined)[] = [];
+  const f = await fixture(Object.assign(host, { connectedHosts: directory }), demoCwd, async (route) => {
+    assert.equal(route.connection, origin.connection);
+    assert.equal(route.name, origin.name);
+    seen.push(route.serverId);
+    if (route.serverId) assert.equal(workingDirectory(route, "project"), "~/project");
+  });
+  try {
+    await f.submit("/host");
+    const screen = await f.view(/@srv_remote/);
+    assert.match(screen, /@srv_offline/);
+    assert.match(screen, /@origin/);
+    f.key("\x1b");
+    await f.view();
+    await f.submit("/host @srv_offline");
+    assert.equal(seen.length, 0);
+    f.key("\x03");
+    await f.view();
+    await f.submit("/host @srv_remote");
+    await f.submit("/host @origin");
+    assert.deepEqual(seen, ["srv_remote", undefined]);
+  } finally {
+    await f.app.stop();
+  }
+});
+
+test("routed sessions resume through the same origin without exposing the connection", () => {
+  const launch = { cwd: "~", hostName: "office", serverId: "srv_remote" };
+  const command = resumeCommand("abc", launch);
+  assert.equal(command, "pcode --host office --server srv_remote -r abc");
+  const values = parseCli(command.split(" ").slice(1));
+  assert.equal(values.server, launch.serverId);
+  assert.equal(values.host, launch.hostName);
+  assert.equal(values.session, "abc");
+  assert.equal(resumeCommand("abc", { cwd: "~", serverId: "srv_remote", explicitUrl: true }),
+    'pcode --url "<URL>" --server srv_remote -r abc');
+  assert.throws(() => parseCli(["--demo", "--server", "srv_remote"]));
+  assert.throws(() => parseCli(["--server", "bad;command"]));
 });
 
 test("history opt-out skips both reading and writing text while preserving preferences", () => {

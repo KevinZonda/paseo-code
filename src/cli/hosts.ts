@@ -25,7 +25,12 @@ export interface HostRoute {
   password?: string;
   cwd?: string;
   name?: string;
+  serverId?: string;
+  label?: string;
+  explicitUrl?: boolean;
+  originId?: string;
 }
+export const validServerId = /^[a-zA-Z0-9_][a-zA-Z0-9_.:-]*$/;
 const path = () => join(getDataDir(), "hosts.json");
 const read = () => load(path(), config, { hosts: [] });
 export const defaultURL = "ws://127.0.0.1:6767/ws";
@@ -54,8 +59,9 @@ export function hostPath(base: string, path: string) {
   return result;
 }
 export function workingDirectory(route: HostRoute, path?: string) {
-  if (route.cwd) return hostPath(route.cwd, path ?? ".");
-  if (!local(route.connection)) return hostPath("~", path ?? ".");
+  if (route.cwd && !route.serverId) return hostPath(route.cwd, path ?? ".");
+  if (route.serverId || !local(route.connection))
+    return hostPath("~", path ?? ".");
   if (path && (windowsPath.test(path) || path.startsWith("~"))) return path;
   return resolve(path ?? ".");
 }
@@ -80,6 +86,7 @@ export function target(name?: string, url?: string): HostRoute {
       password: process.env.PASEO_PASSWORD,
       cwd: undefined,
       name: undefined,
+      explicitUrl: url !== undefined,
     };
   }
   const saved = data.hosts.find((h) => h.name === selected);

@@ -10,20 +10,20 @@ export interface Launch {
   worktree?: string;
   worktreeBase?: string;
   hostName?: string;
+  serverId?: string;
+  hostLabel?: string;
+  explicitUrl?: boolean;
 }
 
-export function resumeCommand(
-  id: string,
-  hostName?: string,
-  explicitUrl = false,
-) {
+export function resumeCommand(id: string, launch?: Launch) {
   // Pairing links can contain credentials. Never echo the original endpoint.
-  const host = hostName
-    ? `--host ${hostName} `
-    : explicitUrl
+  const host = launch?.hostName
+    ? `--host ${launch.hostName} `
+    : launch?.explicitUrl
       ? '--url "<URL>" '
       : "";
-  return `pcode ${host}-r ${id}`;
+  const server = launch?.serverId ? `--server ${launch.serverId} ` : "";
+  return `pcode ${host}${server}-r ${id}`;
 }
 
 // Compare paths in the host's dialect, even from a different operating system.

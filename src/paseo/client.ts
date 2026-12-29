@@ -4,7 +4,14 @@ import {
   type PaseoAgentPermissionResponse,
   type PaseoAgentListResult,
 } from "@getpaseo/client";
-import { openHost, pinServerIdentity } from "./transport.ts";
+import {
+  openHost,
+  openRoutedHost,
+  pinServerIdentity,
+  type Daemon,
+} from "./transport.ts";
+import type { HostRoute } from "../cli/hosts.ts";
+import { resumeCommand, type Launch } from "../core/selection.ts";
 import { SessionStore } from "../core/storage.ts";
 import { randomUUID } from "node:crypto";
 import type {
@@ -22,21 +29,30 @@ import { tr } from "../core/locale.ts";
 import { watchTimeline, ownReply } from "./timeline.ts";
 import { createServices, type Services } from "./services.ts";
 export class PaseoHost implements Host {
-  readonly daemon: ReturnType<typeof openHost>;
+  readonly daemon: Daemon;
+  private readonly origin: Daemon;
+  private readonly route: HostRoute;
   store?: SessionStore;
   readonly sdk: PaseoApi;
   readonly services: Services;
   private stopped = false;
   private identityChanged = false;
-  private unpin: () => void;
+  private readonly unpin: (() => void)[] = [];
   private unsubscribe?: () => void;
   private subscription?: PaseoAgentListResult["subscription"];
-  constructor(url: string, password?: string) {
-    // Share one socket between the SDK and the host-only operations.
-    this.daemon = openHost(url, password);
-    this.unpin = pinServerIdentity(this.daemon, () => {
+  constructor(url: string | HostRoute, password?: string) {
+    this.route = typeof url === "string" ? { connection: url, password } : url;
+    const { connection, serverId } = this.route;
+    this.origin = openHost(connection, this.route.password);
+    this.daemon = serverId ? openRoutedHost(this.origin, serverId) : this.origin;
+    const mismatch = () => {
       this.identityChanged = true;
-    });
+    };
+    this.unpin.push(
+      pinServerIdentity(this.origin, mismatch, this.route.originId),
+    );
+    if (serverId)
+      this.unpin.push(pinServerIdentity(this.daemon, mismatch, serverId));
     this.sdk = createPaseoApi(this.daemon);
     this.services = createServices(this.sdk, this.daemon);
   }
@@ -82,9 +98,31 @@ export class PaseoHost implements Host {
     );
   }
   async prepare() {
+    if (this.origin !== this.daemon) {
+      await this.bounded(this.origin.connect());
+      if (this.identityChanged) throw Error("Paseo daemon identity changed");
+    }
     await this.bounded(this.daemon.connect());
+    if (this.identityChanged) throw Error("Paseo server identity changed");
     const server = this.daemon.getLastServerInfoMessage()?.serverId;
     if (server) this.store = new SessionStore(server);
+  }
+  async connectedHosts() {
+    const { connection, password, name, cwd, explicitUrl } = this.route;
+    const info = this.origin.getLastServerInfoMessage();
+    const origin = {
+      connection,
+      password,
+      name,
+      cwd,
+      explicitUrl,
+      originId: info?.serverId,
+    };
+    const routed = this.origin !== this.daemon;
+    if (!info?.features?.connectedHosts)
+      return { origin, routed, hosts: [] };
+    const { hosts } = await this.bounded(this.origin.listHosts());
+    return { origin, routed, hosts };
   }
   async connect(list: Listener, error: (e: unknown) => void) {
     await this.prepare();
@@ -211,10 +249,9 @@ export class PaseoHost implements Host {
     id: string,
     text: string,
     messageId: string = randomUUID(),
-    hostName?: string,
+    launch?: Launch,
   ) {
-    const resume =
-      "pcode " + (hostName ? "--host " + hostName + " " : "") + "-S " + id;
+    const resume = resumeCommand(id, launch);
     const result = await this.sdk.agents
       .ref(id)
       .run(text, { activeTurnBehavior: "queue", messageId });
@@ -304,8 +341,12 @@ export class PaseoHost implements Host {
       try {
         await this.sdk.dispose();
       } finally {
-        await this.daemon.close();
-        this.unpin();
+        try {
+          await this.daemon.close();
+        } finally {
+          for (const release of this.unpin) release();
+          if (this.origin !== this.daemon) await this.origin.close();
+        }
       }
     }
   }
