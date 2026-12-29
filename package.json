@@ -1,6 +1,6 @@
 {
   "name": "paseo-code",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Terminal client for Paseo coding agents with session switching, tool approvals and remote hosts.",
   "license": "GPL-3.0-only",
   "homepage": "https://github.com/PaseoWork/paseo-code#readme",
