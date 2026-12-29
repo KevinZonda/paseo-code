@@ -14,7 +14,7 @@ await build({
   banner: {
     js: `#!/usr/bin/env node
 // Paseo Code — SPDX-License-Identifier: GPL-3.0-only
-// Source: https://github.com/KevinZonda/paseo-code
+// Source: https://github.com/PaseoWork/paseo-code
 // See LICENSE, LICENSE.kimi and LICENSE.pi-tui for license terms and notices.`,
   },
   external: [

@@ -4,7 +4,7 @@
 
 在一个终端里管理多个 [Paseo](https://github.com/getpaseo/paseo) 编程会话。消息写到一半，也能切到另一个项目查看代码改动、处理审批，再回来接着写。
 
-![Paseo Code 左侧按项目列出会话，右侧展示重试间隔的代码改动、测试结果和待发送的追问](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/workspace-zh.png)
+![Paseo Code 左侧按项目列出会话，右侧展示重试间隔的代码改动、测试结果和待发送的追问](https://raw.githubusercontent.com/PaseoWork/paseo-code/main/docs/screenshots/workspace-zh.png)
 
 *截图使用离线示例会话。界面默认使用简体中文，输入 `/language en` 切换到英文，输入 `/language zh` 切回中文。*
 
@@ -27,7 +27,7 @@ paseo-code --demo
 
 | 查找会话 | 处理审批 |
 | --- | --- |
-| ![会话选择器列出最近的对话和对应工作目录](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/sessions-zh.png) | ![读取文件的审批面板，显示文件路径以及允许一次和拒绝选项](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/approval-zh.png) |
+| ![会话选择器列出最近的对话和对应工作目录](https://raw.githubusercontent.com/PaseoWork/paseo-code/main/docs/screenshots/sessions-zh.png) | ![读取文件的审批面板，显示文件路径以及允许一次和拒绝选项](https://raw.githubusercontent.com/PaseoWork/paseo-code/main/docs/screenshots/approval-zh.png) |
 | 按 **F3**，直接输入关键词搜索。终端宽度达到 88 列时，按 **Ctrl+B** 打开项目侧栏。拖动右侧分隔线调整宽度，松开鼠标后自动保存。 | 按 **Ctrl+P** 跳到待审批会话。对于普通审批，按 **Y** 允许一次，**N** 拒绝，**Esc** 收起并保留请求，**Ctrl+G** 重新打开。 |
 
 当前会话的输入框为空且有焦点时，请求会自动展开。正在编辑草稿时，可以等写完再按 **Ctrl+G** 查看请求。遇到智能体提问或带自定义选项的审批时，按照面板提示作答。
@@ -209,10 +209,10 @@ Paseo Code 将偏好设置保存到 `~/.paseo-tui/settings.json`，可通过 `PA
 <details>
 <summary>开发、测试与上游源码</summary>
 
-从 GitHub 安装开发版可运行 `npm install -g --allow-git=root github:KevinZonda/paseo-code`。从源码运行时可使用以下命令。最后一步 `npm link` 可选，用于在任意目录启动 CLI。修改源码后运行 `npm run build` 重新构建。
+从 GitHub 安装开发版可运行 `npm install -g --allow-git=root github:PaseoWork/paseo-code`。从源码运行时可使用以下命令。最后一步 `npm link` 可选，用于在任意目录启动 CLI。修改源码后运行 `npm run build` 重新构建。
 
 ```sh
-git clone https://github.com/KevinZonda/paseo-code.git
+git clone https://github.com/PaseoWork/paseo-code.git
 cd paseo-code
 npm ci
 npm run build
@@ -240,7 +240,7 @@ npm link
 
 ### 发布
 
-在 [Publish](https://github.com/KevinZonda/paseo-code/actions/workflows/publish.yml) 里点击 **Run workflow** 并选择 `main` 即可演练。手动运行会执行测试和 `npm publish --dry-run`，不会发布 npm 包或创建 GitHub Release。
+在 [Publish](https://github.com/PaseoWork/paseo-code/actions/workflows/publish.yml) 里点击 **Run workflow** 并选择 `main` 即可演练。手动运行会执行测试和 `npm publish --dry-run`，不会发布 npm 包或创建 GitHub Release。
 
 发布正式版前，先确认 `main` 已同步且工作区干净。运行 `npm version patch`（也可选 `minor` 或 `major`），先推送 `main`，再用 `git push origin vX.Y.Z` 单独推送 npm 输出的新标签。推送标签会触发公开发布。
 

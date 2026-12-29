@@ -58,7 +58,7 @@ jobs:
           echo "$DIGEST  $file" | sha256sum --check
           tar -xOzf "$file" package/package.json | jq -e --arg version "$VERSION" '
             .name == "paseo-code" and .version == $version and
-            .repository.url == "git+https://github.com/KevinZonda/paseo-code.git" and
+            .repository.url == "git+https://github.com/PaseoWork/paseo-code.git" and
             (.bin | keys) == ["paseo-code", "pcode"] and
             .scripts == null and .devDependencies == null'
           # Rehearsals must also work when main is still at a published version.

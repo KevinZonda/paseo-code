@@ -3,13 +3,13 @@
   "version": "0.9.1",
   "description": "Terminal client for Paseo coding agents with session switching, tool approvals and remote hosts.",
   "license": "GPL-3.0-only",
-  "homepage": "https://github.com/KevinZonda/paseo-code#readme",
+  "homepage": "https://github.com/PaseoWork/paseo-code#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/KevinZonda/paseo-code.git"
+    "url": "git+https://github.com/PaseoWork/paseo-code.git"
   },
   "bugs": {
-    "url": "https://github.com/KevinZonda/paseo-code/issues"
+    "url": "https://github.com/PaseoWork/paseo-code/issues"
   },
   "keywords": [
     "paseo",

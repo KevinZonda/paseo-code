@@ -1,10 +1,10 @@
 # Paseo Code
 
-**English** · [简体中文](https://github.com/KevinZonda/paseo-code/blob/main/README.zh-CN.md)
+**English** · [简体中文](https://github.com/PaseoWork/paseo-code/blob/main/README.zh-CN.md)
 
 A terminal client for [Paseo](https://github.com/getpaseo/paseo). Switch between coding agents, inspect the changes they make, and approve tool requests without losing the message you were typing.
 
-![Paseo Code showing sessions grouped by project, a retry delay fix, its test output, and a draft follow-up](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/workspace-en.png)
+![Paseo Code showing sessions grouped by project, a retry delay fix, its test output, and a draft follow-up](https://raw.githubusercontent.com/PaseoWork/paseo-code/main/docs/screenshots/workspace-en.png)
 
 *The screenshots use offline sample sessions. The interface defaults to Simplified Chinese. Type `/language en` for English or `/language zh` to switch back.*
 
@@ -27,7 +27,7 @@ Try typing half a message. Press **Tab** to visit the next session, then **Shift
 
 | Find a session | Review a request |
 | --- | --- |
-| ![The session picker lists recent conversations and their working directories](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](https://raw.githubusercontent.com/KevinZonda/paseo-code/main/docs/screenshots/approval-en.png) |
+| ![The session picker lists recent conversations and their working directories](https://raw.githubusercontent.com/PaseoWork/paseo-code/main/docs/screenshots/sessions-en.png) | ![A file read request showing the path and the allow once and deny options](https://raw.githubusercontent.com/PaseoWork/paseo-code/main/docs/screenshots/approval-en.png) |
 | Press **F3** and type to search. At 88 columns or wider, press **Ctrl+B** to open the project sidebar. Drag its right edge to resize it. Release to save the width. | Press **Ctrl+P** to jump to a pending request. For a simple approval, **Y** allows it once and **N** denies it. **Esc** leaves it pending. Press **Ctrl+G** to reopen it. |
 
 Requests open automatically when the current session's input box is empty and focused. While editing a draft, press **Ctrl+G** when you're ready to review the request. For questions and custom choices, follow the panel prompts.
@@ -209,10 +209,10 @@ Save this Kimi-compatible theme as `~/.paseo-tui/themes/lake.json` and run `/the
 <details>
 <summary>Development and upstream code</summary>
 
-To install the development version from GitHub, run `npm install -g --allow-git=root github:KevinZonda/paseo-code`. For a local checkout, run the following commands. The final step makes the commands available on your PATH and is optional. Run `npm run build` after editing the source.
+To install the development version from GitHub, run `npm install -g --allow-git=root github:PaseoWork/paseo-code`. For a local checkout, run the following commands. The final step makes the commands available on your PATH and is optional. Run `npm run build` after editing the source.
 
 ```sh
-git clone https://github.com/KevinZonda/paseo-code.git
+git clone https://github.com/PaseoWork/paseo-code.git
 cd paseo-code
 npm ci
 npm run build
@@ -240,7 +240,7 @@ Keep integration code in [src](src/) and upstream sources in [vendor/kimi](vendo
 
 ### Releases
 
-To rehearse a release, select **Run workflow** on [Publish](https://github.com/KevinZonda/paseo-code/actions/workflows/publish.yml) and choose `main`. This runs the tests and `npm publish --dry-run` without publishing or creating a GitHub Release.
+To rehearse a release, select **Run workflow** on [Publish](https://github.com/PaseoWork/paseo-code/actions/workflows/publish.yml) and choose `main`. This runs the tests and `npm publish --dry-run` without publishing or creating a GitHub Release.
 
 For a stable release, start with a clean, up-to-date `main`. Use `npm version patch` (or `minor` or `major`), push `main`, then push just the new tag with `git push origin vX.Y.Z`. Replace `vX.Y.Z` with the tag printed by npm. Pushing the tag starts a public release.
 
