@@ -244,7 +244,7 @@ To rehearse a release, select **Run workflow** on [Publish](https://github.com/K
 
 For a stable release, start with a clean, up-to-date `main`. Use `npm version patch` (or `minor` or `major`), push `main`, then push just the new tag with `git push origin vX.Y.Z`. Replace `vX.Y.Z` with the tag printed by npm. Pushing the tag starts a public release.
 
-CI builds and tests one npm tarball on Linux with Node.js 22.19 and 24. It checks that the package has no platform restrictions and includes the x64 and ARM64 clipboard modules for Linux, macOS and Windows. Only Linux runs the CLI in CI.
+CI builds and tests one npm tarball on Linux with Node.js 24. It checks that the package has no platform restrictions and includes the x64 and ARM64 clipboard modules for Linux, macOS and Windows. Only Linux runs the CLI in CI.
 
 The tag must match the package version and point to a commit on `main`. Only the publish job uses npm Trusted Publishing through the GitHub `npm` environment. Once the registry reports the same integrity hash, GitHub attaches that tarball to the release. If the registry is slow, rerun the failed jobs on the same run to reuse the tested artifact.
 
